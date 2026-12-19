@@ -269,7 +269,11 @@ final class StoryboardExportController extends ControllerBase {
       if ($subtitle_path !== NULL) {
         @unlink($subtitle_path);
       }
-      $this->messenger()->addError($this->t('The MP4 export process was terminated by the server. Try exporting fewer or shorter clips at a time.'));
+      $message = $exception instanceof \Symfony\Component\Process\Exception\ProcessTimedOutException
+        ? $this->t('MP4 export exceeded the 900-second FFmpeg timeout. Try exporting fewer or shorter clips at a time.')
+        : $this->t('MP4 export was interrupted before FFmpeg could finish. The PHP request or hosting platform may have reached its execution limit. Try exporting fewer or shorter clips at a time.');
+      $this->getLogger('ai_storyboard')->error('MP4 export process was interrupted: @message', ['@message' => $exception->getMessage()]);
+      $this->messenger()->addError($message);
       return new RedirectResponse($ai_storyboard->toUrl()->toString());
     }
     if (!$process->isSuccessful() || !is_file($output_path)
