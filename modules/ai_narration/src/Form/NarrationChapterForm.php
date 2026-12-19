@@ -175,6 +175,9 @@ final class NarrationChapterForm extends ContentEntityForm {
         '#attributes' => ['id' => 'ai-narration-chapter-feedback', 'class' => ['ai-narration-result']],
       ];
       $this->buildGenerationFeedback($form['generation_feedback'], $form_state);
+      if (\Drupal::moduleHandler()->moduleExists('ai_storyboard')) {
+        $form['storyboard_id']['#access'] = TRUE;
+      }
     }
     return $form;
   }
@@ -543,6 +546,9 @@ final class NarrationChapterForm extends ContentEntityForm {
           '#attributes' => ['class' => ['button']],
         ];
       }
+      if ($this->linkedStoryboard($form_state)) {
+        $form['previous_generation_result']['actions']['save_storyboard'] = $this->storyboardButton(TRUE);
+      }
     }
     if ($metadata !== []) {
       $items = [];
@@ -708,6 +714,9 @@ final class NarrationChapterForm extends ContentEntityForm {
       '#value' => $this->t('Share Audio'),
       '#attributes' => ['type' => 'button', 'class' => ['button', 'ai-narration-share'], 'data-ai-narration-share-url' => $result['url'], 'data-ai-narration-share-title' => $this->t('Narration: @title', ['@title' => $this->entity->label()])],
     ];
+    if ($this->linkedStoryboard($form_state)) {
+      $feedback['actions']['save_storyboard'] = $this->storyboardButton(FALSE);
+    }
     if (empty($result['media_url'])) {
       $feedback['actions']['save_media'] = [
         '#type' => 'submit',
@@ -747,6 +756,74 @@ final class NarrationChapterForm extends ContentEntityForm {
   /**
    * Publishes the most recently generated chapter audio to Media.
    */
+  private function linkedStoryboard(FormStateInterface $state) {
+    if (!\Drupal::moduleHandler()->moduleExists('ai_storyboard')) {
+      return NULL;
+    }
+    if ($this->entity->hasField('storyboard_id') && ($storyboard = $this->entity->get('storyboard_id')->entity)) {
+      return $storyboard;
+    }
+    $project = $this->entity->get('project_id')->entity;
+    return $project && $project->hasField('storyboard_id') ? $project->get('storyboard_id')->entity : NULL;
+  }
+
+  private function storyboardButton(bool $previous): array {
+    return [
+      '#type' => 'submit',
+      '#value' => $this->t('Save to Storyboard'),
+      '#name' => $previous ? 'previous_storyboard' : 'save_storyboard',
+      '#submit' => [$previous ? '::savePreviousToStoryboard' : '::saveToStoryboard'],
+      '#limit_validation_errors' => [],
+      '#ajax' => ['callback' => '::ajaxGenerate', 'wrapper' => 'ai-narration-chapter-feedback'],
+      '#attributes' => ['class' => ['button']],
+    ];
+  }
+
+  public function saveToStoryboard(array &$form, FormStateInterface $state): void {
+    $this->publishStoryboard($state, FALSE);
+  }
+
+  public function savePreviousToStoryboard(array &$form, FormStateInterface $state): void {
+    $this->publishStoryboard($state, TRUE);
+  }
+
+  private function publishStoryboard(FormStateInterface $state, bool $previous): void {
+    try {
+      $storyboard = $this->linkedStoryboard($state);
+      if (!$storyboard || !$storyboard->access('update')) {
+        throw new \RuntimeException('The linked storyboard is unavailable or cannot be edited.');
+      }
+      $result = $state->get('generation_result') ?? [];
+      $metadata = json_decode((string) $this->entity->get('generation_metadata')->value, TRUE) ?: [];
+      $fid = $previous ? ($metadata['entire_file_id'] ?? $this->entity->get('last_generated_audio')->target_id) : ($result['fid'] ?? NULL);
+      $file = $fid ? $this->entityTypeManager->getStorage('file')->load($fid) : NULL;
+      if (!$file || !$file->access('view')) {
+        throw new \RuntimeException('The narration file is unavailable.');
+      }
+      $storage = $this->entityTypeManager->getStorage('media');
+      $type = $this->entityTypeManager->getStorage('media_type')->load('audio');
+      $sourceField = $type ? ($type->getSource()->getConfiguration()['source_field'] ?? '') : '';
+      if ($sourceField === '') {
+        throw new \RuntimeException('The Audio media source field is not configured.');
+      }
+      $existing = $storage->getQuery()->accessCheck(TRUE)->condition('bundle', 'audio')->condition($sourceField . '.target_id', $fid)->range(0, 1)->execute();
+      $media = $existing ? $storage->load(reset($existing)) : NULL;
+      if (!$media) {
+        if (!$storage->createAccess('audio')) {
+          throw new \RuntimeException('You cannot create Audio media.');
+        }
+        $media = $this->mediaPublisher->publish($file, (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]));
+      }
+      $storyboard->set('audio_media', $media->id());
+      $storyboard->save();
+      $this->messenger()->addStatus($this->t('Storyboard audio updated.'));
+    }
+    catch (\Throwable $exception) {
+      $state->set('generation_error', $exception->getMessage());
+    }
+    $state->setRebuild();
+  }
+
   public function saveToMedia(array &$form, FormStateInterface $form_state): void {
     $result = $form_state->get('generation_result');
     $file = !empty($result['fid']) ? $this->entityTypeManager->getStorage('file')->load($result['fid']) : NULL;

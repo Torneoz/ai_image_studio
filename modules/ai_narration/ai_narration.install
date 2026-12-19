@@ -100,3 +100,15 @@ function ai_narration_update_10010(): string {
   \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition('moderation_mode', 'ai_narration_project', 'ai_narration_project', $field);
   return 'Added project moderation settings.';
 }
+
+/** Install optional storyboard references when Storyboard is available. */
+function ai_narration_update_10011(): string {
+  if (!\Drupal::moduleHandler()->moduleExists('ai_storyboard')) {
+    return 'Storyboard is not enabled.';
+  }
+  foreach (['ai_narration_project' => \Drupal\ai_narration\Entity\NarrationProject::class, 'ai_narration_chapter' => \Drupal\ai_narration\Entity\NarrationChapter::class] as $id => $class) {
+    $field = $class::baseFieldDefinitions(\Drupal::entityTypeManager()->getDefinition($id))['storyboard_id'];
+    \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition('storyboard_id', $id, 'ai_narration', $field);
+  }
+  return 'Installed narration storyboard references.';
+}

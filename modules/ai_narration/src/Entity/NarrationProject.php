@@ -49,6 +49,9 @@ final class NarrationProject extends ContentEntityBase implements EntityOwnerInt
   /** {@inheritdoc} */
   public static function baseFieldDefinitions(EntityTypeInterface $entity_type): array {
     $fields = parent::baseFieldDefinitions($entity_type);
+    if (\Drupal::moduleHandler()->moduleExists('ai_storyboard')) {
+      $fields['storyboard_id'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Storyboard'))->setSetting('target_type', 'ai_storyboard')->setDisplayOptions('form', ['type' => 'entity_reference_autocomplete', 'weight' => 7])->setDisplayConfigurable('view', TRUE);
+    }
     $fields['moderation_mode'] = BaseFieldDefinition::create('integer')->setLabel(new TranslatableMarkup('Moderation pre-check'))->setDefaultValue(0)->setDisplayOptions('form', ['type' => 'number', 'weight' => 6]);
     $fields['title'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Title'))->setRequired(TRUE)->setSetting('max_length', 255)->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => -10])->setDisplayOptions('view', ['label' => 'hidden', 'type' => 'string', 'weight' => -10])->setDisplayConfigurable('view', TRUE);
     $fields['uid'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Owner'))->setSetting('target_type', 'user')->setDefaultValueCallback(static::class . '::getDefaultEntityOwner')->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_label', 'weight' => 90])->setDisplayConfigurable('view', TRUE);
