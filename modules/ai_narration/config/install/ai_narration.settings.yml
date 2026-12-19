@@ -1,4 +1,5 @@
 default_model: ''
+skip_openai_moderation: false
 player_mode: native
 player_accent_colour: '#24c7b9'
 player_colour_mode: default

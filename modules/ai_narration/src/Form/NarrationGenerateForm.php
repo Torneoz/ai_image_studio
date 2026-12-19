@@ -745,6 +745,12 @@ final class NarrationGenerateForm extends FormBase {
       ]);
       $form_state->setRebuild();
     }
+    catch (\Drupal\ai_narration\Service\NarrationModerationException $exception) {
+      $this->messenger()->addError($this->t('Part @part: @message', ['@part' => $index + 1, '@message' => $exception->getMessage()]));
+      if ($exception->excerpt !== '') {
+        $this->messenger()->addError($this->t('Flagged passage (not an exact trigger): “@excerpt”', ['@excerpt' => $exception->excerpt]));
+      }
+    }
     catch (\Throwable $exception) {
       $this->messenger()->addError($exception->getMessage());
     }

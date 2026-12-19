@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\ai_narration\Service;
 
 use Drupal\ai\AiProviderPluginManager;
+use Drupal\ai\Exception\AiUnsafePromptException;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\ai\OperationType\TextToSpeech\TextToSpeechInput;
 use Drupal\Core\File\FileExists;
 use Drupal\Core\File\FileSystemInterface;
@@ -22,6 +24,7 @@ final class NarrationGenerator {
     private readonly FileSystemInterface $fileSystem,
     private readonly FileRepositoryInterface $fileRepository,
     private readonly LoggerInterface $logger,
+    private readonly ConfigFactoryInterface $configFactory,
   ) {}
 
   /**
@@ -167,16 +170,32 @@ final class NarrationGenerator {
       if (!$provider->isUsable()) {
         throw new \RuntimeException('The selected text-to-speech provider is not available.');
       }
-      $audio = $provider->textToSpeech(new TextToSpeechInput($text), $modelId, ['ai_narration'])->getNormalized()[0] ?? NULL;
+      $tags = ['ai_narration'];
+      if ($providerId === 'openai' && $this->configFactory->get('ai_narration.settings')->get('skip_openai_moderation')) {
+        $tags[] = 'skip_moderation';
+      }
+      $audio = $provider->textToSpeech(new TextToSpeechInput($text), $modelId, $tags)->getNormalized()[0] ?? NULL;
       if ($audio === NULL || $audio->getBinary() === '') {
         throw new \UnexpectedValueException('The text-to-speech provider returned no audio.');
       }
       [$mimeType, $filename] = $format === '' ? [$audio->getMimeType(), $audio->getFilename()] : $this->formatFileMetadata($format);
       return $this->saveAudio($audio->getBinary(), $mimeType, $filename, $filenameBase);
     }
+    catch (AiUnsafePromptException $exception) {
+      $this->logger->warning('Narration blocked by moderation for @provider / @model.', ['@provider' => $providerId, '@model' => $modelId]);
+      if ($providerId !== 'openai' || !isset($tags) || in_array('skip_moderation', $tags, TRUE)) {
+        throw $exception;
+      }
+      $default = $this->configFactory->get('ai.settings')->get('default_providers.moderation');
+      $model = ($default['provider_id'] ?? '') === 'openai' && !empty($default['model_id']) ? $default['model_id'] : 'omni-moderation-latest';
+      throw NarrationModerationException::diagnose($text, static fn(array $inputs) => $provider->getClient()->moderations()->create([
+        'model' => $model,
+        'input' => $inputs,
+      ])->toArray()['results']);
+    }
     catch (\Throwable $exception) {
       $this->logger->error('Narration generation failed: @message', ['@message' => $exception->getMessage()]);
-      throw new \RuntimeException('Narration could not be generated. ' . $exception->getMessage(), 0, $exception);
+      throw new \RuntimeException($exception->getMessage(), 0, $exception);
     }
   }
 

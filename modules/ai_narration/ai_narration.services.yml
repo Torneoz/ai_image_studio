@@ -5,7 +5,7 @@ services:
 
   ai_narration.generator:
     class: Drupal\ai_narration\Service\NarrationGenerator
-    arguments: ['@ai.provider', '@file_system', '@file.repository', '@logger.channel.ai_narration']
+    arguments: ['@ai.provider', '@file_system', '@file.repository', '@logger.channel.ai_narration', '@config.factory']
 
   ai_narration.text_chunker:
     class: Drupal\ai_narration\Service\NarrationTextChunker

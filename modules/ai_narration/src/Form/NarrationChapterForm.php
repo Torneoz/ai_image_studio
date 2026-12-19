@@ -650,9 +650,14 @@ final class NarrationChapterForm extends ContentEntityForm {
     }
     catch (\Throwable $exception) {
       $this->entity->set('status', 'failed');
-      $this->entity->set('error_message', $exception->getMessage());
+      $message = $exception->getMessage();
+      if ($exception instanceof \Drupal\ai_narration\Service\NarrationModerationException) {
+        $message = $this->t('Part @part: @message', ['@part' => $index + 1, '@message' => $message]);
+        $form_state->setTemporaryValue('moderation_excerpt', $exception->excerpt);
+      }
+      $this->entity->set('error_message', (string) $message);
       $this->entity->save();
-      $form_state->set('generation_error', $exception->getMessage());
+      $form_state->set('generation_error', (string) $message);
     }
     $form_state->setRebuild();
   }
@@ -670,6 +675,10 @@ final class NarrationChapterForm extends ContentEntityForm {
     if ($error = $form_state->get('generation_error')) {
       $feedback['#attributes']['class'] = ['messages', 'messages--error', 'ai-narration-result'];
       $feedback['error'] = ['#markup' => $this->t('Narration could not be generated: @error', ['@error' => $error])];
+      $form_state->set('generation_error', NULL);
+      if (($excerpt = $form_state->getTemporaryValue('moderation_excerpt')) !== NULL && $excerpt !== '') {
+        $feedback['excerpt'] = ['#markup' => $this->t('<p>Flagged passage (not an exact trigger): “@excerpt”</p>', ['@excerpt' => $excerpt])];
+      }
       return;
     }
     if (!$result = $form_state->get('generation_result')) {

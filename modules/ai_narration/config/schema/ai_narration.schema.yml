@@ -2,6 +2,9 @@ ai_narration.settings:
   type: config_object
   label: 'AI Narration settings'
   mapping:
+    skip_openai_moderation:
+      type: boolean
+      label: 'Skip OpenAI narration moderation pre-check'
     default_model:
       type: string
       label: 'Default text-to-speech provider and voice'

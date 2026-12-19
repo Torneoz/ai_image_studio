@@ -51,6 +51,12 @@ final class NarrationSettingsForm extends ConfigFormBase {
     $background_colour = (string) $setting('player_background_colour', '#102b2d');
     $text_colour = (string) $setting('player_text_colour', '#e9fffc');
     $player_height = (string) $setting('player_height', '4rem');
+    $form['skip_openai_moderation'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Skip the OpenAI moderation pre-check for narration'),
+      '#description' => $this->t('Applies to all OpenAI narration on this site. Provider-side safeguards still apply. With pre-checks enabled, flagged text may be rechecked in short passages to help locate the issue.'),
+      '#default_value' => (bool) $setting('skip_openai_moderation', FALSE),
+    ];
     $form['default_model'] = [
       '#type' => 'select',
       '#title' => $this->t('Default voice'),
@@ -218,6 +224,7 @@ final class NarrationSettingsForm extends ConfigFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $this->config('ai_narration.settings')
       ->set('default_model', (string) $form_state->getValue('default_model'))
+      ->set('skip_openai_moderation', (bool) $form_state->getValue('skip_openai_moderation'))
       ->set('player_mode', (string) $form_state->getValue('player_mode'))
       ->set('player_accent_colour', (string) $form_state->getValue('player_accent_colour'))
       ->set('player_colour_mode', (string) $form_state->getValue('player_colour_mode'))
