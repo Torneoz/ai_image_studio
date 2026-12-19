@@ -171,7 +171,9 @@ final class NarrationGenerator {
         throw new \RuntimeException('The selected text-to-speech provider is not available.');
       }
       $tags = ['ai_narration'];
-      if ($providerId === 'openai' && $this->configFactory->get('ai_narration.settings')->get('skip_openai_moderation')) {
+      $moderationMode = (int) ($parameters['moderation_mode'] ?? 0);
+      $skipModeration = $moderationMode === 2 || ($moderationMode === 0 && $this->configFactory->get('ai_narration.settings')->get('skip_openai_moderation'));
+      if ($providerId === 'openai' && $skipModeration) {
         $tags[] = 'skip_moderation';
       }
       $audio = $provider->textToSpeech(new TextToSpeechInput($text), $modelId, $tags)->getNormalized()[0] ?? NULL;

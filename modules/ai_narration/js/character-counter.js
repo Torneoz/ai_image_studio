@@ -7,6 +7,21 @@
           if (counter) {
             counter.textContent = String(Array.from(textarea.value).length);
           }
+          const estimate = document.querySelector('[data-ai-narration-estimate]');
+          if (estimate) {
+            const settings = drupalSettings.aiNarration || {};
+            const limit = Math.max(100, Number(settings.estimateLimit) || 4096);
+            const model = document.querySelector('[data-ai-narration-model-select]');
+            const modelLimit = settings.modelCharacterLimits?.[model?.value];
+            const size = modelLimit ? Math.min(limit, Number(modelLimit)) : limit;
+            const characters = Array.from(textarea.value.trim()).length;
+            const splits = Math.ceil(characters / size);
+            const seconds = Math.round(characters / (14 * Math.max(0.25, Number(settings.estimateSpeed) || 1)));
+            estimate.textContent = Drupal.t('Estimated splits: @splits · Estimated runtime: @runtime', {
+              '@splits': splits,
+              '@runtime': Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'),
+            });
+          }
         };
         textarea.addEventListener('input', update);
         update();
@@ -20,6 +35,7 @@
               ? 'No application limit is available for this provider.'
               : `Model limit: ${Number(limit).toLocaleString()} characters`;
           }
+          document.querySelector('[data-ai-narration-text]')?.dispatchEvent(new Event('input'));
         };
         select.addEventListener('change', updateLimit);
         updateLimit();

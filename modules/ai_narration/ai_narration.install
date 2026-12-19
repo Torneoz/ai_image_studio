@@ -92,3 +92,11 @@ function ai_narration_update_10009(): string {
   \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition('joined_audio', 'ai_narration_project', 'ai_narration_project', $field);
   return 'Added joined chapter audio to narration projects.';
 }
+
+/** Adds the project moderation override. */
+function ai_narration_update_10010(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_narration_project');
+  $field = \Drupal\ai_narration\Entity\NarrationProject::baseFieldDefinitions($type)['moderation_mode'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition('moderation_mode', 'ai_narration_project', 'ai_narration_project', $field);
+  return 'Added project moderation settings.';
+}

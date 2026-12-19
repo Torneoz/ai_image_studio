@@ -43,12 +43,14 @@ final class NarrationProjectForm extends ContentEntityForm {
     $model = isset($models[$model]) ? $model : '';
 
     $form['project_settings'] = ['#type' => 'container', '#attributes' => ['id' => 'ai-narration-project-settings'], '#weight' => 0];
-    foreach (['model', 'voice', 'format', 'speed', 'text_normalization', 'max_input_characters', 'language', 'voice_instructions'] as $field) {
+    foreach (['model', 'voice', 'format', 'speed', 'text_normalization', 'max_input_characters', 'moderation_mode', 'language', 'voice_instructions'] as $field) {
       if (isset($form[$field])) {
         $form['project_settings'][$field] = $form[$field];
         unset($form[$field]);
       }
     }
+    $form['project_settings']['moderation_mode']['widget'][0]['value']['#type'] = 'select';
+    $form['project_settings']['moderation_mode']['widget'][0]['value']['#options'] = [0 => $this->t('Inherit global setting'), 1 => $this->t('Enable pre-check'), 2 => $this->t('Skip pre-check')];
 
     $model_element =& $form['project_settings']['model']['widget'][0]['value'];
     $model_element['#type'] = 'select';
