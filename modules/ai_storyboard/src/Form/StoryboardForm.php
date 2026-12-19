@@ -346,6 +346,21 @@ final class StoryboardForm extends FormBase {
 
   /**
    * Saves without replacing existing shots. */
+  public function removeShotVideo(array &$form, FormStateInterface $form_state): void {
+    $button = $form_state->getTriggeringElement();
+    $name = (string) ($button['#name'] ?? '');
+    if (preg_match('/^remove_video_(\d+)$/', $name, $match)) {
+      $shot = \Drupal::entityTypeManager()->getStorage('ai_storyboard_shot')->load((int) $match[1]);
+      $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
+      if ($board && $shot && (string) $shot->get('storyboard_id')->target_id === (string) $board->id() && $board->access('update') && $shot->access('update')) {
+        $shot->set('video_turn_id', NULL);
+        $shot->save();
+        $this->messenger()->addStatus($this->t('Video removed from the shot. The keyframe and original video remain available.'));
+      }
+    }
+    $form_state->setRebuild();
+  }
+
   public function saveProject(array &$form, FormStateInterface $form_state): void {
     $board = $this->loadOrCreate($form_state);
     if ($form_state->get('storyboard_id')) {
@@ -596,6 +611,15 @@ final class StoryboardForm extends FormBase {
             '#attributes' => ['class' => ['ai-storyboard-shot__actions']],
             'edit' => $edit_link,
             'generate' => $generate_link,
+            'remove_video' => [
+              '#type' => 'submit',
+              '#value' => $this->t('Remove Video'),
+              '#name' => 'remove_video_' . $shot->id(),
+              '#submit' => ['::removeShotVideo'],
+              '#limit_validation_errors' => [],
+              '#attributes' => ['class' => ['button', 'button--small']],
+              '#access' => (bool) $video_turn && $board->access('update') && $shot->access('update'),
+            ],
             'sequence' => [
               '#type' => 'link',
               '#title' => $this->t('Generate Keyframe Sequences'),
