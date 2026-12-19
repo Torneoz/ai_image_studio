@@ -152,9 +152,10 @@ final class StoryboardExportController extends ControllerBase {
   public function downloadVideo(object $ai_storyboard): RedirectResponse {
     $id = $ai_storyboard->id();
     $token = bin2hex(random_bytes(16));
+    $durationMode = \Drupal::request()->query->get('duration') === 'audio' ? 'audio' : 'visual';
     batch_set([
       'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
-      'operations' => [[[self::class, 'renderStep'], [$id, $token]]],
+      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
     return batch_process($ai_storyboard->toUrl());
@@ -164,7 +165,7 @@ final class StoryboardExportController extends ControllerBase {
     return rtrim(\Drupal::service('file_system')->getTempDirectory(), '/') . '/ai-storyboard-render-' . $token;
   }
 
-  public static function renderStep($id, string $token, array &$context): void {
+  public static function renderStep($id, string $token, string $durationMode, array &$context): void {
     $dir = self::directory($token);
     try {
       $controller = self::create(\Drupal::getContainer());
@@ -175,6 +176,34 @@ final class StoryboardExportController extends ControllerBase {
       $state = &$context['sandbox'];
       if (!$state) {
         $frames = $controller->timelineFrames($board);
+        if ($durationMode === 'audio') {
+          $audio = $controller->storyboardAudioPath($board);
+          if (!$audio) {
+            throw new \RuntimeException('Select storyboard Audio media for narration duration.');
+          }
+          $probe = new Process(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $audio]);
+          $probe->setTimeout(30);
+          $probe->mustRun();
+          $target = (float) trim($probe->getOutput());
+          if ($target <= 0 || !$frames) {
+            throw new \RuntimeException('Cannot determine narration duration.');
+          }
+          $adjusted = [];
+          foreach ($frames as $frame) {
+            if ($target <= 0.001) {
+              break;
+            }
+            $frame['duration'] = min($frame['duration'], $target);
+            $target -= $frame['duration'];
+            $adjusted[] = $frame;
+          }
+          if ($target > 0.001) {
+            $last = array_key_last($adjusted);
+            $adjusted[$last]['source_duration'] = $adjusted[$last]['duration'];
+            $adjusted[$last]['duration'] += $target;
+          }
+          $frames = $adjusted;
+        }
         if (!$frames) {
           throw new \RuntimeException('Generate a storyboard frame or video first.');
         }
@@ -207,7 +236,8 @@ final class StoryboardExportController extends ControllerBase {
         $offset = $state['offset'];
         $length = min(8, $frame['duration'] - $offset);
         [$w, $h] = $state['dimensions'];
-        $input = $frame['video'] ? ['-ss', (string) $offset] : ['-loop', '1'];
+        $sourceOffset = min($offset, max(0, ($frame['source_duration'] ?? $frame['duration']) - 0.04));
+        $input = $frame['video'] ? ['-ss', (string) $sourceOffset] : ['-loop', '1'];
         $cmd = array_merge($cmd, $input, ['-i', $frame['path']]);
         if (!$frame['audio']) {
           array_push($cmd, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
@@ -253,7 +283,7 @@ final class StoryboardExportController extends ControllerBase {
       array_push($cmd, '-f', 'concat', '-i', 'list.txt');
       $mix = $state['music'] !== NULL;
       if ($mix) {
-        array_push($cmd, '-stream_loop', '-1', '-i', $state['music']);
+        array_push($cmd, '-i', $state['music']);
       }
       $subtitles = is_file("$dir/subs.srt");
       if ($subtitles) {
@@ -417,24 +447,6 @@ final class StoryboardExportController extends ControllerBase {
     }
     unset($frame);
 
-    $soundtrack = $this->storyboardAudioPath($storyboard);
-    $still_only = count(array_filter($frames, static fn (array $frame): bool => $frame['video'])) === 0;
-    if ($frames !== [] && $soundtrack !== NULL && $still_only && (new ExecutableFinder())->find('ffprobe') !== NULL) {
-      $probe = new Process([
-        'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
-        '-of', 'default=noprint_wrappers=1:nokey=1', $soundtrack,
-      ]);
-      $probe->setTimeout(30);
-      $probe->run();
-      $audio_duration = $probe->isSuccessful() ? (float) trim($probe->getOutput()) : 0.0;
-      if ($audio_duration > 0) {
-        $still_duration = max(0.001, $audio_duration / count($frames));
-        foreach ($frames as &$frame) {
-          $frame['duration'] = $still_duration;
-        }
-        unset($frame);
-      }
-    }
     return $frames;
   }
 
