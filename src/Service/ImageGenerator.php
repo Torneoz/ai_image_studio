@@ -403,6 +403,10 @@ final class ImageGenerator {
         );
       }
       $provider = $this->providerManager->createInstance($provider_id);
+      $tags = ['ai_image_studio'];
+      if ($provider_id === 'openai' && !empty($generation_settings['skip_moderation'])) {
+        $tags[] = 'skip_moderation';
+      }
       // Image-to-video providers receive their prompt through configuration.
       // Always use the turn's assembled prompt, overriding saved defaults.
       $generation_settings['prompt'] = $prompt;
@@ -424,27 +428,27 @@ final class ImageGenerator {
           $output = $provider->imageToVideo(
             new ImageToVideoInput($image),
             $model_id,
-            ['ai_image_studio'],
+            $tags,
           );
         }
         else {
           $input = new ImageToImageInput($image);
           $input->setPrompt($prompt);
-          $output = $provider->imageToImage($input, $model_id, ['ai_image_studio']);
+          $output = $provider->imageToImage($input, $model_id, $tags);
         }
       }
       elseif ($operation === 'text_to_video') {
         $output = $provider->textToVideo(
           $prompt,
           $model_id,
-          ['ai_image_studio'],
+          $tags,
         );
       }
       else {
         $output = $provider->textToImage(
           new TextToImageInput($prompt),
           $model_id,
-          ['ai_image_studio'],
+          $tags,
         );
       }
       $duration_ms = (int) round((hrtime(TRUE) - $started_at) / 1_000_000);

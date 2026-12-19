@@ -82,6 +82,7 @@ final class StoryboardManager {
     ], (int) $storyboard->get('max_prompt_length')->value ?: 4000);
     $references = $this->narrative->references($shot);
     $settings = ['aspect_ratio' => (string) $storyboard->get('aspect_ratio')->value, 'variations' => 1];
+    $settings['skip_moderation'] = (bool) $storyboard->get('skip_moderation')->value;
     $supports_references = $this->imageGenerator->supportsMultipleImages((string) $storyboard->get('image_model')->value);
     $settings += array_intersect_key($badge_settings, ['show_ai_badge' => TRUE]);
     if ($references && $supports_references) {

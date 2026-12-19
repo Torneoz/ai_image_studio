@@ -177,6 +177,7 @@ final class StoryboardBulkManager {
       try {
         $aspect_ratio = (string) $storyboard->get('aspect_ratio')->value;
         $generation_settings = [
+          'skip_moderation' => (bool) $storyboard->get('skip_moderation')->value,
           'show_ai_badge' => $settings['show_ai_badge'] ?? TRUE,
           'duration' => (int) $settings['duration'],
           'resolution' => (string) $settings['resolution'],
