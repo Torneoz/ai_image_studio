@@ -153,7 +153,7 @@ final class StoryboardExportController extends ControllerBase {
     $id = $ai_storyboard->id();
     $token = bin2hex(random_bytes(16));
     batch_set([
-      'title' => $this->t('Rendering storyboard MP4'),
+      'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
       'operations' => [[[self::class, 'renderStep'], [$id, $token]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
@@ -190,7 +190,7 @@ final class StoryboardExportController extends ControllerBase {
           'duration' => $duration,
           'dimensions' => $controller->videoDimensions((string) $board->get('aspect_ratio')->value),
           'music' => $controller->storyboardAudioPath($board),
-          'index' => 0, 'offset' => 0, 'parts' => 0,
+          'index' => 0, 'offset' => 0, 'parts' => 0, 'render_started' => microtime(TRUE),
         ];
         foreach ($frames as $frame) {
           $frame['title'] = $frame['shot']->label();
@@ -230,14 +230,19 @@ final class StoryboardExportController extends ControllerBase {
           $seconds = (int) floor($seconds);
           return sprintf('%02d:%02d', intdiv($seconds, 60), $seconds % 60);
         };
-        $context['message'] = t('Rendering shot @i of @count · Scene: @scene · @title · @elapsed / @total timeline', [
+        $wall = max(0.01, microtime(TRUE) - ($state['render_started'] ?? microtime(TRUE)));
+        $remaining = $elapsed > 0 ? max(0, $wall * ($state['duration'] - $elapsed) / $elapsed) : 0;
+        $context['message'] = t('Rendering shot @i of @count · Scene: @scene · @title · @elapsed / @total timeline · Elapsed: @wall · Estimated remaining: @remaining · Estimated completion: @eta', [
           '@i' => $i + 1, '@count' => $count,
           '@scene' => $frame['scene'], '@title' => $frame['title'],
           '@elapsed' => $formatTime($elapsed), '@total' => $formatTime($state['duration']),
+          '@wall' => $formatTime($wall), '@remaining' => $formatTime($remaining),
+          '@eta' => \Drupal::service('date.formatter')->format((int) (time() + $remaining), 'custom', 'g:i:s a'),
         ]);
         return;
       }
 
+      $context['message'] = t('Combining video, audio and subtitles');
       $list = '';
       for ($n = 0; $n < $state['parts']; $n++) {
         $list .= "file $n.mkv\n";
