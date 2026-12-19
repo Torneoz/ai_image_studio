@@ -40,7 +40,7 @@ final class ScriptWriterForm extends FormBase {
       '#empty_option' => $this->t('- Select a script -'),
       '#default_value' => $form_state->get('script_id') ?: '',
     ];
-    $form['saved_scripts']['load'] = ['#type' => 'submit', '#value' => $this->t('Open script'), '#submit' => ['::loadSavedScript']];
+    $form['saved_scripts']['load'] = ['#type' => 'submit', '#value' => $this->t('Open script'), '#submit' => ['::loadSavedScript'], '#limit_validation_errors' => [['script']]];
     $form['setup'] = ['#type' => 'details', '#title' => $this->t('Story setup'), '#open' => TRUE];
     $form['setup']['brief'] = ['#type' => 'textarea', '#title' => $this->t('What is the story?'), '#description' => $this->t('Describe the premise, genre, tone, audience, format, characters, themes, or constraints. Start with whatever you know.'), '#rows' => 5, '#required' => TRUE, '#default_value' => $form_state->getValue('brief', '')];
     $form['setup']['model'] = ['#type' => 'select', '#title' => $this->t('Writing model'), '#options' => $options, '#required' => TRUE, '#default_value' => $form_state->getValue('model') ?: (string) array_key_first($options)];
@@ -111,16 +111,14 @@ final class ScriptWriterForm extends FormBase {
 
   /** Opens an owned saved script in the writer workspace. */
   public function loadSavedScript(array &$form, FormStateInterface $form_state): void {
-    $id = (int) ($form_state->getValue(['saved_scripts', 'script']) ?? 0);
+    $id = (int) ($form_state->getValue('script') ?? 0);
     $script = $id ? $this->entityTypeManager()->getStorage('ai_storyboard_script')->load($id) : NULL;
     if (!$script || !$script->access('view')) {
       $this->messenger()->addError($this->t('Select a saved script you can access.'));
       $form_state->setRebuild();
       return;
     }
-    $this->populateFromScript($script, $form_state);
-    $this->messenger()->addStatus($this->t('Opened @title.', ['@title' => $script->label()]));
-    $form_state->setRebuild();
+    $form_state->setRedirect('ai_storyboard.script_writer', [], ['query' => ['script' => $script->id()]]);
   }
 
   /** Saves the editable writer workspace to its script entity. */
