@@ -188,21 +188,13 @@ final class StoryboardExportController extends ControllerBase {
           if ($target <= 0 || !$frames) {
             throw new \RuntimeException('Cannot determine narration duration.');
           }
-          $adjusted = [];
-          foreach ($frames as $frame) {
-            if ($target <= 0.001) {
-              break;
-            }
-            $frame['duration'] = min($frame['duration'], $target);
-            $target -= $frame['duration'];
-            $adjusted[] = $frame;
+          $visualDuration = array_sum(array_column($frames, 'duration'));
+          $scale = $target / $visualDuration;
+          foreach ($frames as &$frame) {
+            $frame['source_duration'] = $frame['duration'];
+            $frame['duration'] *= $scale;
           }
-          if ($target > 0.001) {
-            $last = array_key_last($adjusted);
-            $adjusted[$last]['source_duration'] = $adjusted[$last]['duration'];
-            $adjusted[$last]['duration'] += $target;
-          }
-          $frames = $adjusted;
+          unset($frame);
         }
         if (!$frames) {
           throw new \RuntimeException('Generate a storyboard frame or video first.');
@@ -236,7 +228,9 @@ final class StoryboardExportController extends ControllerBase {
         $offset = $state['offset'];
         $length = min(8, $frame['duration'] - $offset);
         [$w, $h] = $state['dimensions'];
-        $sourceOffset = min($offset, max(0, ($frame['source_duration'] ?? $frame['duration']) - 0.04));
+        $ratio = ($frame['source_duration'] ?? $frame['duration']) / $frame['duration'];
+        $sourceOffset = min($offset * $ratio, max(0, ($frame['source_duration'] ?? $frame['duration']) - 0.04));
+        $retime = $frame['video'] ? 'setpts=' . (string) (1 / $ratio) . '*PTS,' : '';
         $input = $frame['video'] ? ['-ss', (string) $sourceOffset] : ['-loop', '1'];
         $cmd = array_merge($cmd, $input, ['-i', $frame['path']]);
         if (!$frame['audio']) {
@@ -244,7 +238,7 @@ final class StoryboardExportController extends ControllerBase {
         }
         $part = $state['parts'] . '.mkv';
         array_push($cmd, '-map', '0:v:0', '-map', $frame['audio'] ? '0:a:0' : '1:a:0',
-          '-vf', "scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=25,format=yuv420p,tpad=stop_mode=clone:stop_duration=8",
+          '-vf', $retime . "scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=25,format=yuv420p,tpad=stop_mode=clone:stop_duration=8",
           '-af', 'apad', '-t', (string) max(0.04, $length), '-ar', '48000', '-ac', '2',
           '-c:a', 'pcm_s16le', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1', $part);
         self::encode($cmd, $dir);
