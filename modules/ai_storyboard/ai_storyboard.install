@@ -7,6 +7,14 @@
 
 declare(strict_types=1);
 
+/** Install the storyboard moderation preference. */
+function ai_storyboard_update_10017(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
+  $field = \Drupal\ai_storyboard\Entity\Storyboard::baseFieldDefinitions($type)['skip_moderation'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition('skip_moderation', 'ai_storyboard', 'ai_storyboard', $field);
+  return 'Added storyboard moderation preference.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;

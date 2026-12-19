@@ -42,6 +42,7 @@ final class ScriptBreakdown {
     string $continuityBible = '',
     string $characterBible = '',
     array $existing = [],
+    bool $skipModeration = FALSE,
   ): array {
     $parts = explode('__', $modelOption);
     if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
@@ -130,7 +131,11 @@ final class ScriptBreakdown {
     ]);
 
     try {
-      $text = $provider->chat($input, $model, ['ai_storyboard'])->getNormalized()->getText();
+      $tags = ['ai_storyboard'];
+      if ($parts[0] === 'openai' && $skipModeration) {
+        $tags[] = 'skip_moderation';
+      }
+      $text = $provider->chat($input, $model, $tags)->getNormalized()->getText();
       $data = json_decode($this->stripCodeFence($text), TRUE, 512, JSON_THROW_ON_ERROR);
     }
     catch (\Throwable $e) {

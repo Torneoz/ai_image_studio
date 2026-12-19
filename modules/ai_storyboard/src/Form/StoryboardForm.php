@@ -129,6 +129,7 @@ final class StoryboardForm extends FormBase {
       '#description' => $this->t('Appended to every frame prompt. Use it for a consistent final instruction, such as “Turn robots into proper humanoid robots according to current market trends.”'),
     ];
     $form['project']['aspect_ratio'] = ['#type' => 'select', '#title' => $this->t('Aspect ratio'), '#options' => ['16:9' => '16:9 landscape', '9:16' => '9:16 portrait', '1:1' => '1:1 square', '4:3' => '4:3 classic', '2.39:1' => '2.39:1 anamorphic'], '#default_value' => $ai_storyboard?->get('aspect_ratio')->value ?? '16:9'];
+    $form['project']['skip_moderation'] = ['#type' => 'checkbox', '#title' => $this->t('Skip provider moderation pre-check'), '#default_value' => (bool) $ai_storyboard?->get('skip_moderation')->value, '#description' => $this->t('Applies where the OpenAI provider supports skipping its local pre-check. Provider-side safeguards remain active.')];
     $chat_options = $this->breakdown->getModelOptions();
     $image_options = $this->imageGenerator->getModelOptions('text_to_image');
     $form['project']['max_prompt_length'] = [
@@ -444,6 +445,7 @@ final class StoryboardForm extends FormBase {
         $board->set($field, $value);
       }
     }
+    $board->set('skip_moderation', (bool) ($form_state->getValue(['project', 'skip_moderation']) ?? $form_state->getValue('skip_moderation') ?? FALSE));
     $max_prompt_length = $form_state->getValue(['project', 'max_prompt_length'])
       ?? $form_state->getValue('max_prompt_length')
       ?? $project_input['max_prompt_length']

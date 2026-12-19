@@ -53,6 +53,7 @@ final class StoryboardBreakdownQueueWorker extends QueueWorkerBase {
         (string) $board->get('continuity_bible')->value,
         (string) $board->get('character_bible')->value,
         $existing,
+        (bool) $board->get('skip_moderation')->value,
       );
       $storage = \Drupal::entityTypeManager()->getStorage('ai_storyboard');
       $storage->resetCache([$id]);

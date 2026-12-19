@@ -50,6 +50,7 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
    * {@inheritdoc} */
   public static function baseFieldDefinitions(EntityTypeInterface $entity_type): array {
     $fields = parent::baseFieldDefinitions($entity_type);
+    $fields['skip_moderation'] = BaseFieldDefinition::create('boolean')->setLabel(new TranslatableMarkup('Skip provider moderation pre-check'))->setDefaultValue(FALSE);
     $fields['title'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Title'))->setRequired(TRUE)->setSetting('max_length', 255);
     $fields['machine_name'] = BaseFieldDefinition::create('string')
       ->setLabel(new TranslatableMarkup('Machine name'))
