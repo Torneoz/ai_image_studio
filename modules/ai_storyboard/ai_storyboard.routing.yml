@@ -65,11 +65,25 @@ ai_storyboard.download_script:
       ai_storyboard:
         type: entity:ai_storyboard
 
+ai_storyboard.rendered_video:
+  path: '/admin/content/ai-storyboard/{ai_storyboard}/export/video/{token}'
+  defaults:
+    _controller: '\Drupal\ai_storyboard\Controller\StoryboardExportController::renderedVideo'
+  requirements:
+    _entity_access: 'ai_storyboard.view'
+    token: '[a-f0-9]{32}'
+  options:
+    no_cache: true
+    parameters:
+      ai_storyboard:
+        type: entity:ai_storyboard
+
 ai_storyboard.download_video:
   path: '/admin/content/ai-storyboard/{ai_storyboard}/export/video'
   defaults:
     _controller: '\Drupal\ai_storyboard\Controller\StoryboardExportController::downloadVideo'
   requirements:
+    _csrf_token: 'TRUE'
     _entity_access: 'ai_storyboard.view'
   options:
     parameters:

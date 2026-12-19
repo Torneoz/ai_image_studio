@@ -149,152 +149,161 @@ final class StoryboardExportController extends ControllerBase {
   /**
    * Downloads ordered video clips, falling back to timed keyframes.
    */
-  public function downloadVideo(object $ai_storyboard): BinaryFileResponse|RedirectResponse {
-    if ((new ExecutableFinder())->find('ffmpeg') === NULL
-      || (new ExecutableFinder())->find('ffprobe') === NULL) {
-      $this->messenger()->addError($this->t('MP4 export requires FFmpeg and FFprobe on the server.'));
-      return new RedirectResponse($ai_storyboard->toUrl()->toString());
-    }
-    try {
-      $frames = $this->timelineFrames($ai_storyboard);
-    }
-    catch (\Throwable $exception) {
-      $this->messenger()->addError($this->t('The MP4 timeline could not be prepared: @message', ['@message' => $exception->getMessage()]));
-      return new RedirectResponse($ai_storyboard->toUrl()->toString());
-    }
-    if ($frames === []) {
-      $this->messenger()->addError($this->t('Generate at least one storyboard frame or video before exporting an MP4.'));
-      return new RedirectResponse($ai_storyboard->toUrl()->toString());
-    }
-
-    $soundtrack = $this->storyboardAudioPath($ai_storyboard);
-    $timeline_duration = array_sum(array_column($frames, 'duration'));
-    $subtitle_text = $this->subtitleFileContents($ai_storyboard, $frames, $timeline_duration);
-
-    [$width, $height] = $this->videoDimensions((string) $ai_storyboard->get('aspect_ratio')->value);
-    $output_path = tempnam($this->fileSystem->getTempDirectory(), 'ai-storyboard-video-');
-    if ($output_path === FALSE) {
-      throw new \RuntimeException('Could not prepare the temporary MP4 file.');
-    }
-    $command = ['ffmpeg', '-y'];
-    foreach ($frames as $frame) {
-      if (!$frame['video']) {
-        $command = array_merge($command, ['-loop', '1', '-t', (string) $frame['duration']]);
-      }
-      $command = array_merge($command, ['-i', $frame['path']]);
-    }
-    if ($soundtrack !== NULL) {
-      $command = array_merge($command, ['-stream_loop', '-1', '-i', $soundtrack]);
-    }
-    $subtitle_path = NULL;
-    if ($subtitle_text !== '') {
-      $subtitle_path = tempnam($this->fileSystem->getTempDirectory(), 'ai-storyboard-subs-');
-      if ($subtitle_path === FALSE || file_put_contents($subtitle_path, $subtitle_text) === FALSE) {
-        if (is_string($subtitle_path)) {
-          @unlink($subtitle_path);
-        }
-        @unlink($output_path);
-        throw new \RuntimeException('Could not prepare the temporary subtitle file.');
-      }
-      $command = array_merge($command, ['-f', 'srt', '-i', $subtitle_path]);
-    }
-    $filters = [];
-    $streams = '';
-    foreach ($frames as $index => $frame) {
-      $filters[] = sprintf(
-        '[%1$d:v]scale=%2$d:%3$d:force_original_aspect_ratio=decrease,'
-        . 'pad=%2$d:%3$d:(ow-iw)/2:(oh-ih)/2:color=black,'
-        . 'setsar=1,fps=25,format=yuv420p,setpts=PTS-STARTPTS[v%1$d]',
-        $index,
-        $width,
-        $height,
-      );
-      $audio = $frame['audio']
-        ? sprintf('[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad', $index)
-        : 'anullsrc=r=48000:cl=stereo';
-      $filters[] = sprintf('%s,atrim=duration=%s,asetpts=PTS-STARTPTS[a%d]', $audio, $frame['duration'], $index);
-      $streams .= sprintf('[v%d][a%d]', $index, $index);
-    }
-    $filters[] = sprintf(
-      '%sconcat=n=%d:v=1:a=1[outv][outa]',
-      $streams,
-      count($frames),
-    );
-    $audio_map = '[outa]';
-    if ($soundtrack !== NULL) {
-      $soundtrack_index = count($frames);
-      $filters[] = sprintf(
-        '[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%s,asetpts=PTS-STARTPTS[soundtrack];[outa][soundtrack]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[audioout]',
-        $soundtrack_index,
-        $timeline_duration,
-      );
-      $audio_map = '[audioout]';
-    }
-    $command = array_merge($command, [
-      '-filter_threads', '1',
-      '-filter_complex_threads', '1',
-      '-filter_complex', implode(';', $filters),
-      '-map', '[outv]',
-      '-map', $audio_map,
-      '-c:a', 'aac',
-      '-b:a', '192k',
-      '-c:v', 'libx264',
-      '-preset', 'ultrafast',
-      '-crf', '20',
-      '-threads', '1',
-      '-pix_fmt', 'yuv420p',
-      '-movflags', '+faststart',
-      '-f', 'mp4',
+  public function downloadVideo(object $ai_storyboard): RedirectResponse {
+    $id = $ai_storyboard->id();
+    $token = bin2hex(random_bytes(16));
+    batch_set([
+      'title' => $this->t('Rendering storyboard MP4'),
+      'operations' => [[[self::class, 'renderStep'], [$id, $token]]],
+      'finished' => [self::class, 'renderFinished'],
     ]);
-    if ($subtitle_path !== NULL) {
-      $subtitle_index = count($frames) + ($soundtrack !== NULL ? 1 : 0);
-      $command = array_merge($command, [
-        '-map', $subtitle_index . ':0',
-        '-c:s', 'mov_text',
-        '-metadata:s:s:0', 'language=und',
-        '-metadata:s:s:0', 'title=Subtitles',
-        '-metadata:s:s:0', 'handler_name=Subtitles',
-        '-disposition:s:0', 'default',
-      ]);
-    }
-    $command[] = $output_path;
+    return batch_process($ai_storyboard->toUrl());
+  }
 
-    $process = new Process($command);
-    $process->setTimeout(900);
+  private static function directory(string $token): string {
+    return rtrim(\Drupal::service('file_system')->getTempDirectory(), '/') . '/ai-storyboard-render-' . $token;
+  }
+
+  public static function renderStep($id, string $token, array &$context): void {
+    $dir = self::directory($token);
     try {
-      $process->run();
-    }
-    catch (\Throwable $exception) {
-      @unlink($output_path);
-      if ($subtitle_path !== NULL) {
-        @unlink($subtitle_path);
+      $controller = self::create(\Drupal::getContainer());
+      $board = \Drupal::entityTypeManager()->getStorage('ai_storyboard')->load($id);
+      if (!$board || !$board->access('view')) {
+        throw new \RuntimeException('Storyboard unavailable.');
       }
-      $message = $exception instanceof \Symfony\Component\Process\Exception\ProcessTimedOutException
-        ? $this->t('MP4 export exceeded the 900-second FFmpeg timeout. Try exporting fewer or shorter clips at a time.')
-        : $this->t('MP4 export was interrupted before FFmpeg could finish. The PHP request or hosting platform may have reached its execution limit. Try exporting fewer or shorter clips at a time.');
-      $this->getLogger('ai_storyboard')->error('MP4 export process was interrupted: @message', ['@message' => $exception->getMessage()]);
-      $this->messenger()->addError($message);
-      return new RedirectResponse($ai_storyboard->toUrl()->toString());
-    }
-    if (!$process->isSuccessful() || !is_file($output_path)
-      || filesize($output_path) === 0) {
-      @unlink($output_path);
-      if ($subtitle_path !== NULL) {
-        @unlink($subtitle_path);
+      $state = &$context['sandbox'];
+      if (!$state) {
+        $frames = $controller->timelineFrames($board);
+        if (!$frames) {
+          throw new \RuntimeException('Generate a storyboard frame or video first.');
+        }
+        if (!mkdir($dir, 0700)) {
+          throw new \RuntimeException('Cannot create render directory.');
+        }
+        $duration = array_sum(array_column($frames, 'duration'));
+        $subs = $controller->subtitleFileContents($board, $frames, $duration);
+        if ($subs !== '' && file_put_contents("$dir/subs.srt", $subs) === FALSE) {
+          throw new \RuntimeException('Cannot write subtitles.');
+        }
+        $state = [
+          'duration' => $duration,
+          'dimensions' => $controller->videoDimensions((string) $board->get('aspect_ratio')->value),
+          'music' => $controller->storyboardAudioPath($board),
+          'index' => 0, 'offset' => 0, 'parts' => 0,
+        ];
+        foreach ($frames as $frame) {
+          unset($frame['shot'], $frame['file']);
+          $state['frames'][] = $frame;
+        }
       }
-      $this->messenger()->addError($this->t('The MP4 could not be created. FFmpeg reported: @message', [
-        '@message' => mb_substr(trim($process->getErrorOutput()), 0, 500),
-      ]));
-      return new RedirectResponse($ai_storyboard->toUrl()->toString());
-    }
-    if ($subtitle_path !== NULL) {
-      @unlink($subtitle_path);
-    }
+      $i = $state['index'];
+      $count = count($state['frames']);
+      $cmd = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1'];
+      if ($i < $count) {
+        $frame = $state['frames'][$i];
+        $offset = $state['offset'];
+        $length = min(8, $frame['duration'] - $offset);
+        [$w, $h] = $state['dimensions'];
+        $input = $frame['video'] ? ['-ss', (string) $offset] : ['-loop', '1'];
+        $cmd = array_merge($cmd, $input, ['-i', $frame['path']]);
+        if (!$frame['audio']) {
+          array_push($cmd, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
+        }
+        $part = $state['parts'] . '.mkv';
+        array_push($cmd, '-map', '0:v:0', '-map', $frame['audio'] ? '0:a:0' : '1:a:0',
+          '-vf', "scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=25,format=yuv420p,tpad=stop_mode=clone:stop_duration=8",
+          '-af', 'apad', '-t', (string) max(0.04, $length), '-ar', '48000', '-ac', '2',
+          '-c:a', 'pcm_s16le', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1', $part);
+        self::encode($cmd, $dir);
+        $state['parts']++;
+        $state['offset'] += $length;
+        if ($state['offset'] >= $frame['duration'] - 0.00001) {
+          $state['index']++;
+          $state['offset'] = 0;
+        }
+        $context['finished'] = ($i + min(1, ($offset + $length) / $frame['duration'])) / ($count + 1);
+        $context['message'] = t('Rendering shot @i of @count', ['@i' => $i + 1, '@count' => $count]);
+        return;
+      }
 
-    return $this->downloadResponse(
-      $output_path,
-      $this->projectFilename($ai_storyboard) . '-animatic.mp4',
-    );
+      $list = '';
+      for ($n = 0; $n < $state['parts']; $n++) {
+        $list .= "file $n.mkv\n";
+      }
+      if (file_put_contents("$dir/list.txt", $list) === FALSE) {
+        throw new \RuntimeException('Cannot write clip list.');
+      }
+      array_push($cmd, '-f', 'concat', '-i', 'list.txt');
+      $mix = $state['music'] !== NULL;
+      if ($mix) {
+        array_push($cmd, '-stream_loop', '-1', '-i', $state['music']);
+      }
+      $subtitles = is_file("$dir/subs.srt");
+      if ($subtitles) {
+        array_push($cmd, '-f', 'srt', '-i', 'subs.srt');
+      }
+      array_push($cmd, '-map', '0:v', '-c:v', 'copy');
+      if ($mix) {
+        array_push($cmd, '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '[a]');
+      }
+      else {
+        array_push($cmd, '-map', '0:a');
+      }
+      if ($subtitles) {
+        array_push($cmd, '-map', $mix ? '2:0' : '1:0', '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
+      }
+      array_push($cmd, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
+      self::encode($cmd, $dir);
+      foreach (glob("$dir/*") as $path) {
+        if (basename($path) !== 'result.mp4') {
+          unlink($path);
+        }
+      }
+      \Drupal::service('tempstore.private')->get('ai_storyboard_export')->set($token, $id);
+      $context['results'] = [$id, $token];
+      $context['finished'] = 1;
+    }
+    catch (\Throwable $e) {
+      \Drupal::logger('ai_storyboard')->error('MP4 export failed: @error', ['@error' => $e->getMessage()]);
+      if (is_dir($dir)) {
+        \Drupal::service('file_system')->deleteRecursive($dir);
+      }
+      $context['results'] = [];
+      $context['finished'] = 1;
+    }
+  }
+
+  private static function encode(array $cmd, string $dir): void {
+    $process = new Process($cmd, $dir);
+    $process->setTimeout(120);
+    $process->mustRun();
+    clearstatcache();
+    if (!filesize($dir . '/' . end($cmd))) {
+      throw new \RuntimeException('FFmpeg produced an empty file.');
+    }
+  }
+
+  public static function renderFinished(bool $success, array $results): void {
+    if (!$success || !$results) {
+      \Drupal::messenger()->addError(t('MP4 rendering failed. Check the Drupal log for details.'));
+      return;
+    }
+    [$id, $token] = $results;
+    $url = \Drupal\Core\Url::fromRoute('ai_storyboard.rendered_video', ['ai_storyboard' => $id, 'token' => $token]);
+    \Drupal::messenger()->addStatus(t('Export ready. <a href=":url">Download MP4</a> within 24 hours.', [':url' => $url->toString()]));
+  }
+
+  public function renderedVideo(object $ai_storyboard, string $token): BinaryFileResponse {
+    $path = self::directory($token) . '/result.mp4';
+    $owner = \Drupal::service('tempstore.private')->get('ai_storyboard_export')->get($token);
+    if ((string) $owner !== (string) $ai_storyboard->id() || !is_file($path) || filemtime($path) < time() - 86400) {
+      throw new NotFoundHttpException();
+    }
+    $response = new BinaryFileResponse($path, 200, [], FALSE);
+    $response->setContentDisposition('attachment', $this->projectFilename($ai_storyboard) . '-animatic.mp4');
+    $response->headers->set('Cache-Control', 'private, no-store');
+    return $response;
   }
 
   /** Downloads a SubRip subtitle file for the current storyboard timeline. */

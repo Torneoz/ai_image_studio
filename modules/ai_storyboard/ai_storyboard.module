@@ -11,6 +11,18 @@ use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Database\Query\AlterableInterface;
 
 /**
+ * Implements hook_cron() to expire completed and abandoned exports.
+ */
+function ai_storyboard_cron(): void {
+  $fs = \Drupal::service('file_system');
+  foreach (glob($fs->getTempDirectory() . '/ai-storyboard-render-*', GLOB_ONLYDIR) ?: [] as $dir) {
+    if (!is_link($dir) && preg_match('/^ai-storyboard-render-[a-f0-9]{32}$/D', basename($dir)) && filemtime($dir) < time() - 86400) {
+      $fs->deleteRecursive($dir);
+    }
+  }
+}
+
+/**
  * Implements hook_ENTITY_TYPE_predelete() for ai_storyboard.
  */
 function ai_storyboard_ai_storyboard_predelete(EntityInterface $entity): void {
