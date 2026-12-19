@@ -38,10 +38,11 @@ final class ScriptWriter {
     }
 
     $task = match ($mode) {
+      'narration' => 'Write the entire story as continuous spoken narration in natural prose, from beginning to end. Preserve the plot, characters and ending. Use clear paragraphs suitable for text-to-speech. No screenplay headings, camera directions, shot lists, production notes, timestamps, character labels or commentary. Integrate any essential dialogue naturally into the narration. Return only the narration.',
       'outline' => 'Create a compelling screen story outline with a logline, protagonist, goal, stakes, turning points, and ending. Make the beats specific and cinematic.',
       'draft' => 'Write the screenplay from the supplied outline or notes. Use standard screenplay format: INT./EXT. scene headings, present-tense visual action, character cues, concise speakable dialogue, parentheticals only when useful, and transitions only when motivated. Start with FADE IN: and end with FADE OUT. Give scenes dramatic turns and playable subtext. Do not add commentary around the screenplay.',
       'revise' => 'Revise the supplied screenplay text according to the instruction. Preserve its characters, story facts, and formatting unless the instruction asks otherwise. Return only the revised screenplay text.',
-      default => throw new \InvalidArgumentException('Choose outline, draft or revise.'),
+      default => throw new \InvalidArgumentException('Choose outline, draft, narration or revise.'),
     };
     $input = new ChatInput([new ChatMessage('user', implode("\n\n", array_filter([
       "CREATIVE BRIEF / INTENT:\n{$brief}",
