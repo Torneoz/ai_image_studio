@@ -1,4 +1,10 @@
 services:
+  ai_image_studio.menu_settings:
+    class: Drupal\ai_image_studio\EventSubscriber\MenuSettingsSubscriber
+    arguments: ['@router.builder']
+    tags:
+      - { name: event_subscriber }
+
   ai_image_studio.observability:
     class: Drupal\ai_image_studio\Service\GenerationObservability
     arguments: ['@config.factory', '@module_handler', '@logger.factory']

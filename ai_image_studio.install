@@ -764,3 +764,16 @@ function ai_image_studio_update_10027(): void {
     $config->set('require_ai_badges', FALSE)->save(TRUE);
   }
 }
+
+/**
+ * Preserve the existing Studio menu placement on upgrade.
+ */
+function ai_image_studio_update_10028(): void {
+  $config = \Drupal::configFactory()->getEditable('ai_image_studio.settings');
+  $config->setData($config->getRawData() + [
+    'main_menu_enabled' => TRUE,
+    'main_menu_title' => 'AI Image Studio',
+    'main_menu_weight' => -5,
+    'main_menu_expanded' => FALSE,
+  ])->save(TRUE);
+}

@@ -81,6 +81,41 @@ final class SettingsForm extends ConfigFormBase {
       ],
     ];
 
+    $form['navigation'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Navigation'),
+      '#open' => TRUE,
+    ];
+    $form['navigation']['main_menu_enabled'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Show AI Image Studio at the top level of the administration menu'),
+      '#description' => $this->t('When disabled, the entire Studio menu moves to Configuration → AI → Tools & Automation.'),
+      '#default_value' => $config->get('main_menu_enabled') ?? TRUE,
+    ];
+    $form['navigation']['options'] = [
+      '#type' => 'container',
+      '#states' => ['visible' => [':input[name="main_menu_enabled"]' => ['checked' => TRUE]]],
+      'main_menu_title' => [
+        '#type' => 'textfield',
+        '#title' => $this->t('Menu item title'),
+        '#maxlength' => 64,
+        '#default_value' => $config->get('main_menu_title') ?? 'AI Image Studio',
+      ],
+      'main_menu_weight' => [
+        '#type' => 'weight',
+        '#title' => $this->t('Menu weight'),
+        '#delta' => 100,
+        '#default_value' => $config->get('main_menu_weight') ?? -5,
+        '#description' => $this->t('Lower weights appear first.'),
+      ],
+      'main_menu_expanded' => [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Expand menu by default'),
+        '#description' => $this->t('Applies to menus that respect Drupal’s expanded setting.'),
+        '#default_value' => $config->get('main_menu_expanded') ?? FALSE,
+      ],
+    ];
+
     $form['interface'] = [
       '#type' => 'details',
       '#title' => $this->t('Studio interface'),
@@ -467,6 +502,9 @@ final class SettingsForm extends ConfigFormBase {
    * {@inheritdoc}
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
+    if (preg_match('/[<>]/', (string) $form_state->getValue('main_menu_title'))) {
+      $form_state->setErrorByName('main_menu_title', $this->t('Use plain text for the menu title.'));
+    }
     parent::validateForm($form, $form_state);
     $directory = (string) $form_state->getValue('file_directory');
     if (!preg_match('/^[a-zA-Z0-9_\\/-]+$/', $directory) || str_contains($directory, '..')) {
@@ -512,6 +550,10 @@ final class SettingsForm extends ConfigFormBase {
       $badge_position = 'bottom-right';
     }
     $this->config('ai_image_studio.settings')
+      ->set('main_menu_enabled', (bool) $form_state->getValue('main_menu_enabled'))
+      ->set('main_menu_title', trim((string) $form_state->getValue('main_menu_title')) ?: 'AI Image Studio')
+      ->set('main_menu_weight', (int) $form_state->getValue('main_menu_weight'))
+      ->set('main_menu_expanded', (bool) $form_state->getValue('main_menu_expanded'))
       ->set('file_scheme', $form_state->getValue('file_scheme'))
       ->set('file_directory', trim((string) $form_state->getValue('file_directory'), '/'))
       ->set('max_prompt_length', (int) $form_state->getValue('max_prompt_length'))

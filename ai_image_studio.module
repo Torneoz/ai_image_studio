@@ -8,6 +8,28 @@
 declare(strict_types=1);
 
 /**
+ * Implements hook_menu_links_discovered_alter().
+ */
+function ai_image_studio_menu_links_discovered_alter(array &$links): void {
+  if (!isset($links['ai_image_studio.collection'])) {
+    return;
+  }
+  // Keep the plugin ID stable so all submodule links follow their parent.
+  $link = &$links['ai_image_studio.collection'];
+  $config = \Drupal::config('ai_image_studio.settings');
+  if ($config->get('main_menu_enabled') === FALSE) {
+    $link['parent'] = 'ai.admin_config_tools';
+    return;
+  }
+  $title = trim(strip_tags((string) $config->get('main_menu_title')));
+  if ($title !== '' && $title !== 'AI Image Studio') {
+    $link['title'] = $title;
+  }
+  $link['weight'] = (int) ($config->get('main_menu_weight') ?? -5);
+  $link['expanded'] = (bool) $config->get('main_menu_expanded');
+}
+
+/**
  * Implements hook_ai_provider_info_alter().
  *
  * Keep Gemini support project-owned: the optional contrib provider remains

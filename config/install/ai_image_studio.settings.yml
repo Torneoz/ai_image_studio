@@ -1,3 +1,7 @@
+main_menu_enabled: true
+main_menu_title: AI Image Studio
+main_menu_weight: -5
+main_menu_expanded: false
 file_scheme: private
 file_directory: ai-image-studio
 max_prompt_length: 4000
