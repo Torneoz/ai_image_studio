@@ -799,7 +799,8 @@ final class ImageGenerator {
         'Authorization' => 'Bearer ' . $api_key,
         'Accept' => 'application/json',
       ],
-      'timeout' => 60,
+      'timeout' => 180,
+      'connect_timeout' => 30,
     ];
     if ($payload !== []) {
       $options['json'] = $payload;
@@ -820,8 +821,27 @@ final class ImageGenerator {
     if ($url === '' || !str_starts_with($url, 'https://')) {
       throw new \RuntimeException($this->translate('The provider returned an invalid asset URL.'));
     }
-    $response = $this->httpClient->request('GET', $url, ['timeout' => 120]);
-    $binary = (string) $response->getBody();
+    // Only retry the idempotent asset download, never a billable generation.
+    $binary = '';
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+      try {
+        $response = $this->httpClient->request('GET', $url, ['timeout' => 180, 'connect_timeout' => 30]);
+        $binary = (string) $response->getBody();
+        if ($binary !== '') {
+          break;
+        }
+        throw new \RuntimeException('The provider asset was empty.');
+      }
+      catch (\Throwable $exception) {
+        $status = $exception instanceof \GuzzleHttp\Exception\RequestException ? $exception->getResponse()?->getStatusCode() : NULL;
+        $transient = $exception instanceof \GuzzleHttp\Exception\ConnectException
+          || ($exception instanceof \GuzzleHttp\Exception\RequestException && ($status === NULL || in_array($status, [408, 429, 500, 502, 503, 504], TRUE)));
+        if (!$transient || $attempt === 2) {
+          throw new \RuntimeException('Provider asset download failed: ' . GenerationDiagnostics::sanitize($exception->getMessage()), 0, $exception);
+        }
+        usleep((int) (500000 * (2 ** $attempt)));
+      }
+    }
     if ($binary === '') {
       throw new \RuntimeException($this->translate('The provider asset was empty.'));
     }

@@ -28,6 +28,21 @@ final class GenerationDiagnostics {
    */
   public static function fromException(\Throwable $exception): array {
     $diagnostic = ['exception_class' => get_class($exception), 'message' => self::sanitize($exception->getMessage())];
+    $message = $diagnostic['message'];
+    if (preg_match('/safety|moderation|flagged/i', $message)) {
+      $diagnostic['failure_type'] = 'safety_rejection';
+      $diagnostic['message'] = 'Provider safety rejection: ' . $message;
+    }
+    elseif (preg_match('/cURL error 28|timed? out|timeout/i', $message)) {
+      $diagnostic['failure_type'] = 'timeout';
+      $diagnostic['message'] = (str_contains($message, 'asset download') ? 'Asset download timeout: ' : 'Provider request timeout: ') . $message;
+    }
+    if (preg_match('/\bsafety_violations=\[([a-z_, ]+)\]/i', $message, $match)) {
+      $diagnostic['safety_categories'] = $match[1];
+    }
+    if (preg_match('/\b(req_[a-z0-9]+)\b/i', $message, $match)) {
+      $diagnostic['request_id'] = $match[1];
+    }
     for ($error = $exception, $depth = 0; $error && $depth < 12; $error = $error->getPrevious(), $depth++) {
       if (!$error instanceof RequestException || !$response = $error->getResponse()) {
         continue;
