@@ -193,6 +193,8 @@ final class StoryboardExportController extends ControllerBase {
           'index' => 0, 'offset' => 0, 'parts' => 0,
         ];
         foreach ($frames as $frame) {
+          $frame['title'] = $frame['shot']->label();
+          $frame['scene'] = $frame['shot']->get('scene_id')->entity?->label() ?: (string) $frame['shot']->get('scene_number')->value;
           unset($frame['shot'], $frame['file']);
           $state['frames'][] = $frame;
         }
@@ -223,7 +225,16 @@ final class StoryboardExportController extends ControllerBase {
           $state['offset'] = 0;
         }
         $context['finished'] = ($i + min(1, ($offset + $length) / $frame['duration'])) / ($count + 1);
-        $context['message'] = t('Rendering shot @i of @count', ['@i' => $i + 1, '@count' => $count]);
+        $elapsed = array_sum(array_column(array_slice($state['frames'], 0, $i), 'duration')) + $offset + $length;
+        $formatTime = static function (float $seconds): string {
+          $seconds = (int) floor($seconds);
+          return sprintf('%02d:%02d', intdiv($seconds, 60), $seconds % 60);
+        };
+        $context['message'] = t('Rendering shot @i of @count · Scene: @scene · @title · @elapsed / @total timeline', [
+          '@i' => $i + 1, '@count' => $count,
+          '@scene' => $frame['scene'], '@title' => $frame['title'],
+          '@elapsed' => $formatTime($elapsed), '@total' => $formatTime($state['duration']),
+        ]);
         return;
       }
 
