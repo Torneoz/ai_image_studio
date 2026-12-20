@@ -20,11 +20,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 final class StoryboardForm extends FormBase {
 
   public function __construct(
-    private readonly EntityTypeManagerInterface $entityTypeManager,
-    private readonly ScriptBreakdown $breakdown,
-    private readonly StoryboardManager $manager,
-    private readonly ImageGenerator $imageGenerator,
-    private readonly FileUrlGeneratorInterface $fileUrlGenerator,
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected ScriptBreakdown $breakdown,
+    protected StoryboardManager $manager,
+    protected ImageGenerator $imageGenerator,
+    protected FileUrlGeneratorInterface $fileUrlGenerator,
   ) {}
 
   /**
