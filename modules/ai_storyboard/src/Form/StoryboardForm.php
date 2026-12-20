@@ -383,6 +383,8 @@ final class StoryboardForm extends FormBase {
       }
       $count = 0;
       $updated = 0;
+      $portrait_successes = 0;
+      $portrait_failures = 0;
       foreach ($cards as $card) {
         $name = trim((string) ($card['name'] ?? ''));
         $bible = trim((string) ($card['bible'] ?? ''));
@@ -407,15 +409,20 @@ final class StoryboardForm extends FormBase {
         }
         $record->save();
         $turn = $this->manager->generateCharacterPortrait($board, $record);
-        if ($turn->get('status')->value !== 'completed') {
-          $this->messenger()->addWarning($this->t('Portrait failed for @name: @error', ['@name' => $name, '@error' => $turn->get('error_message')->value]));
+        if ($turn->get('status')->value === 'completed' && $turn->get('image')->entity) {
+          $portrait_successes++;
+        }
+        else {
+          $portrait_failures++;
+          $error = trim((string) $turn->get('error_message')->value) ?: $this->t('The provider did not return an image.');
+          $this->messenger()->addWarning($this->t('Portrait generation failed for @name: @error', ['@name' => $name, '@error' => $error]));
         }
       }
       if ($count === 0 && $updated === 0) {
         $this->messenger()->addWarning($this->t('No valid character cards were returned. Check that the character bible names at least one character and try again.'));
       }
       else {
-        $this->messenger()->addStatus($this->t('Character cards refreshed. Created @created and replaced @updated existing cards.', ['@created' => $count, '@updated' => $updated]));
+        $this->messenger()->addStatus($this->t('Character cards refreshed. Created @created and replaced @updated existing cards. Generated @portraits portraits, with @failed failures.', ['@created' => $count, '@updated' => $updated, '@portraits' => $portrait_successes, '@failed' => $portrait_failures]));
       }
     }
     catch (\Throwable $e) {
@@ -647,7 +654,13 @@ final class StoryboardForm extends FormBase {
       ];
       foreach ($card->get('reference_snapshot')->referencedEntities() as $file) {
         $form['character_cards']['grid']['card_' . $card->id()]['portrait_' . $file->id()] = [
-          '#theme' => 'image', '#uri' => $file->getFileUri(), '#alt' => $card->label(),
+          '#theme' => 'image', '#uri' => $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri()), '#alt' => $card->label(),
+        ];
+      }
+      if ($card->get('reference_snapshot')->isEmpty()) {
+        $form['character_cards']['grid']['card_' . $card->id()]['portrait_status'] = [
+          '#type' => 'item',
+          '#plain_text' => $this->t('Portrait not generated yet. Run Generate Character Cards to create it.'),
         ];
       }
     }
