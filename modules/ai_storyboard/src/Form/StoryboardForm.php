@@ -606,11 +606,26 @@ final class StoryboardForm extends FormBase {
    *
    */
   private function buildWorkspace(array &$form, object $board): void {
+    $castStorage = $this->entityTypeManager->getStorage('ai_storyboard_cast');
+    $castIds = $castStorage->getQuery()->accessCheck(TRUE)->condition('storyboard_id', $board->id())->sort('title')->execute();
+    $form['character_cards'] = ['#type' => 'details', '#title' => $this->t('Character Cards'), '#open' => TRUE, '#weight' => 19];
+    foreach ($castStorage->loadMultiple($castIds) as $card) {
+      $bible = (string) ($card->get('bible_snapshot')->value ?: $card->get('overrides')->value);
+      $form['character_cards']['card_' . $card->id()] = [
+        '#type' => 'details', '#title' => $card->label(),
+        'bible' => ['#plain_text' => $bible],
+        'voice' => ['#plain_text' => (string) $card->get('voice_snapshot')->value],
+        'edit' => $card->toLink($this->t('Edit character'), 'edit-form')->toRenderable(),
+      ];
+    }
+    if (!$castIds) {
+      $form['character_cards']['empty'] = ['#plain_text' => $this->t('No character cards yet. Generate them from the saved character bible.')];
+    }
     $shot_storage = $this->entityTypeManager->getStorage('ai_storyboard_shot');
     $ids = $shot_storage->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->sort('position')->execute();
     $shots = $shot_storage->loadMultiple($ids);
     $total = 0.0;
-    $form['workspace'] = ['#type' => 'details', '#title' => $this->t('Results'), '#open' => TRUE, '#attributes' => ['class' => ['ai-storyboard-workspace']], '#weight' => 20];
+    $form['workspace'] = ['#type' => 'details', '#title' => $this->t('Shots'), '#open' => TRUE, '#attributes' => ['class' => ['ai-storyboard-workspace']], '#weight' => 20];
     if (!$shots) {
       $form['workspace']['empty'] = ['#markup' => '<p>' . $this->t('No shots yet. Save the script, then rebuild its shot breakdown.') . '</p>'];
       return;
