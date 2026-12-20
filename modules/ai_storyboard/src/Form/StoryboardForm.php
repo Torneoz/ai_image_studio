@@ -123,10 +123,10 @@ final class StoryboardForm extends FormBase {
     $form['project']['visual_style'] = ['#type' => 'textfield', '#title' => $this->t('Visual style'), '#default_value' => $ai_storyboard?->get('visual_style')->value ?? 'cinematic storyboard sketch', '#maxlength' => 255];
     $form['project']['after_prompt'] = [
       '#type' => 'textarea',
-      '#title' => $this->t('After prompt'),
-      '#rows' => 3,
+      '#title' => $this->t('Global project prompt'),
+      '#rows' => 5,
       '#default_value' => $ai_storyboard?->get('after_prompt')->value,
-      '#description' => $this->t('Appended to every frame prompt. Use it for a consistent final instruction, such as “Turn robots into proper humanoid robots according to current market trends.”'),
+      '#description' => $this->t('Project-wide guidance for every frame and video prompt. Specify original visual designs, copyright boundaries, exclusions, tone and other production constraints. This is guidance, not a legal guarantee.'),
     ];
     $form['project']['aspect_ratio'] = ['#type' => 'select', '#title' => $this->t('Aspect ratio'), '#options' => ['16:9' => '16:9 landscape', '9:16' => '9:16 portrait', '1:1' => '1:1 square', '4:3' => '4:3 classic', '2.39:1' => '2.39:1 anamorphic'], '#default_value' => $ai_storyboard?->get('aspect_ratio')->value ?? '16:9'];
     $form['project']['skip_moderation'] = ['#type' => 'checkbox', '#title' => $this->t('Skip provider moderation pre-check'), '#default_value' => (bool) $ai_storyboard?->get('skip_moderation')->value, '#description' => $this->t('Applies where the OpenAI provider supports skipping its local pre-check. Provider-side safeguards remain active.')];

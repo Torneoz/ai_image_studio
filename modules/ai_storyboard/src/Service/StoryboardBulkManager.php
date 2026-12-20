@@ -238,6 +238,7 @@ final class StoryboardBulkManager {
       $dialogue !== '' ? 'SPOKEN DIALOGUE / VOICE-OVER: ' . $dialogue . "\nSpeak exactly as supplied, in the specified voice/language, within the clip duration. Lip-sync visible speakers; no subtitles." : '',
       $audio !== '' ? 'AUDIO DIRECTION: ' . $audio : '',
       $sound !== '' ? 'SHOT SOUND / MUSIC: ' . $sound : '',
+      trim((string) $storyboard->get('after_prompt')->value) !== '' ? 'PROJECT GUIDANCE: ' . $storyboard->get('after_prompt')->value : '',
     ]));
   }
 

@@ -75,7 +75,7 @@ final class StoryboardManager {
       'THIS SHOT: ' . $shot->get('image_prompt')->value,
       'COMPOSITION: ' . implode(', ', array_filter([$shot->get('shot_size')->value, $shot->get('camera_angle')->value, $shot->get('lens')->value, $shot->get('lighting')->value])),
       'SHOT CONTINUITY: ' . $shot->get('continuity_notes')->value,
-      $after_prompt !== '' ? 'FINAL INSTRUCTION: ' . $after_prompt : '',
+      $after_prompt !== '' ? 'PROJECT GUIDANCE: ' . $after_prompt : '',
       $this->narrative->prompt($shot),
       'CONTINUITY BIBLE: ' . $storyboard->get('continuity_bible')->value,
       'CHARACTER BIBLE: ' . $storyboard->get('character_bible')->value,
