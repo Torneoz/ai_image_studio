@@ -108,7 +108,7 @@ final class SessionDownloadController extends ControllerBase {
   }
 
   /**
-   * Joins completed videos in turn order with normalized timestamps.
+   * Joins completed videos in turn order without re-encoding their streams.
    */
   public function joinVideos(
     object $ai_image_studio_session,
@@ -160,37 +160,54 @@ final class SessionDownloadController extends ControllerBase {
       return new RedirectResponse($ai_image_studio_session->toUrl()->toString());
     }
 
+    $temporary_paths = [];
     try {
       $clips = array_map(fn (string $path): array => $this->videoMetadata($path), $source_paths);
-      $width = max(array_column($clips, 'width'));
-      $height = max(array_column($clips, 'height'));
-      $width -= $width % 2;
-      $height -= $height % 2;
-      if ($width < 2 || $height < 2) {
-        throw new \RuntimeException('One of the selected videos has invalid dimensions.');
+      $reference_streams = $clips[0]['streams'];
+      foreach (array_slice($clips, 1) as $clip) {
+        if ($clip['streams'] !== $reference_streams) {
+          throw new \RuntimeException('Selected clips use different video or audio formats. Choose clips with matching formats to join without re-encoding.');
+        }
       }
-      $command = ['ffmpeg', '-y'];
+
+      $concat_list_path = tempnam($temporary_directory, 'ai-studio-concat-');
+      if ($concat_list_path === FALSE) {
+        throw new \RuntimeException('Could not prepare the video join list.');
+      }
+      $temporary_paths[] = $concat_list_path;
+      $concat_entries = [];
       foreach ($source_paths as $source_path) {
-        $command[] = '-i';
-        $command[] = $source_path;
+        // The concat demuxer expects matching stream layouts. Remux each
+        // source to MPEG-TS while selecting only its actual video and audio
+        // streams, which also drops optional MP4 cover-art streams. -c copy
+        // preserves the existing encoded packets without generating clips.
+        $segment_path = tempnam($temporary_directory, 'ai-studio-segment-');
+        if ($segment_path === FALSE) {
+          throw new \RuntimeException('Could not prepare a temporary video segment.');
+        }
+        $temporary_paths[] = $segment_path;
+        $remux = new Process([
+          'ffmpeg', '-y', '-i', $source_path,
+          '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
+          '-bsf:v', 'h264_mp4toannexb', '-f', 'mpegts', $segment_path,
+        ]);
+        $remux->setTimeout(120);
+        $remux->run();
+        if (!$remux->isSuccessful() || !is_file($segment_path)
+          || filesize($segment_path) === 0) {
+          throw new \RuntimeException(trim($remux->getErrorOutput()));
+        }
+        $concat_entries[] = "file '" . str_replace("'", "'\\''", $segment_path) . "'";
       }
-      $filters = [];
-      $concat_inputs = '';
-      foreach ($clips as $index => $clip) {
-        $filters[] = sprintf('[%1$d:v:0]setpts=PTS-STARTPTS,fps=30,scale=%2$d:%3$d:force_original_aspect_ratio=decrease,pad=%2$d:%3$d:(ow-iw)/2:(oh-ih)/2,setsar=1[v%1$d]', $index, $width, $height);
-        $filters[] = $clip['has_audio']
-          ? sprintf('[%1$d:a:0]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=%2$.6F,asetpts=PTS-STARTPTS[a%1$d]', $index, $clip['duration'])
-          : sprintf('anullsrc=r=48000:cl=stereo,atrim=duration=%1$.6F,asetpts=PTS-STARTPTS[a%2$d]', $clip['duration'], $index);
-        $concat_inputs .= sprintf('[v%1$d][a%1$d]', $index);
+      if (file_put_contents($concat_list_path, implode("\n", $concat_entries) . "\n") === FALSE) {
+        throw new \RuntimeException('Could not write the video join list.');
       }
-      $filters[] = $concat_inputs . 'concat=n=' . count($clips) . ':v=1:a=1[v][a]';
-      $command = array_merge($command, [
-        '-filter_complex', implode(';', $filters), '-map', '[v]', '-map', '[a]',
-        '-c:v', 'libx264', '-preset', 'medium', '-crf', '20',
-        '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',
+
+      $process = new Process([
+        'ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', $concat_list_path,
+        '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
         '-movflags', '+faststart', '-f', 'mp4', $output_path,
       ]);
-      $process = new Process($command);
       $process->setTimeout(600);
       $process->run();
       if (!$process->isSuccessful() || !is_file($output_path)
@@ -204,6 +221,11 @@ final class SessionDownloadController extends ControllerBase {
         '@message' => mb_substr($exception->getMessage(), 0, 500),
       ]));
       return new RedirectResponse($ai_image_studio_session->toUrl()->toString());
+    }
+    finally {
+      foreach ($temporary_paths as $temporary_path) {
+        @unlink($temporary_path);
+      }
     }
     $download_name = $this->safeFilename((string) $ai_image_studio_session->label())
       . '-joined.mp4';
@@ -222,7 +244,7 @@ final class SessionDownloadController extends ControllerBase {
   private function videoMetadata(string $path): array {
     $process = new Process([
       'ffprobe', '-v', 'error', '-show_entries',
-      'format=duration:stream=codec_type,width,height', '-of', 'json', $path,
+      'stream=codec_type,codec_name,profile,pix_fmt,width,height,r_frame_rate,sample_rate,channels,channel_layout', '-of', 'json', $path,
     ]);
     $process->setTimeout(30);
     $process->run();
@@ -234,20 +256,31 @@ final class SessionDownloadController extends ControllerBase {
       throw new \RuntimeException('Could not read selected video metadata.');
     }
     $video = NULL;
-    $has_audio = FALSE;
+    $audio = NULL;
     foreach ($metadata['streams'] ?? [] as $stream) {
       if (($stream['codec_type'] ?? '') === 'video' && $video === NULL) {
         $video = $stream;
       }
-      $has_audio = $has_audio || (($stream['codec_type'] ?? '') === 'audio');
+      if (($stream['codec_type'] ?? '') === 'audio' && $audio === NULL) {
+        $audio = $stream;
+      }
     }
-    $duration = (float) ($metadata['format']['duration'] ?? 0);
-    $width = (int) ($video['width'] ?? 0);
-    $height = (int) ($video['height'] ?? 0);
-    if ($video === NULL || !is_finite($duration) || $duration <= 0 || $width < 2 || $height < 2) {
+    if ($video === NULL || ($video['codec_name'] ?? '') !== 'h264'
+      || ($audio !== NULL && ($audio['codec_name'] ?? '') !== 'aac')) {
+      throw new \RuntimeException('Only H.264 video with optional AAC audio can be joined without re-encoding.');
+    }
+    $streams = [
+      'video' => array_intersect_key($video, array_flip([
+        'codec_name', 'profile', 'pix_fmt', 'width', 'height', 'r_frame_rate',
+      ])),
+      'audio' => $audio === NULL ? NULL : array_intersect_key($audio, array_flip([
+        'codec_name', 'profile', 'sample_rate', 'channels', 'channel_layout',
+      ])),
+    ];
+    if ((int) ($video['width'] ?? 0) < 2 || (int) ($video['height'] ?? 0) < 2) {
       throw new \RuntimeException('A selected video has no usable video stream.');
     }
-    return compact('duration', 'width', 'height', 'has_audio');
+    return ['streams' => $streams];
   }
 
   /**
