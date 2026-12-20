@@ -66,10 +66,11 @@ final class StoryboardManager {
   public function generateShot(object $storyboard, object $shot, array $badge_settings = []): object {
     $session = $this->prepareSession($storyboard);
     $after_prompt = trim((string) $storyboard->get('after_prompt')->value);
-    // Shot direction comes before reusable bibles: it must survive if a
-    // project has more continuity detail than its configured provider budget.
+    // Keep character identity near the front so budget compaction cannot drop
+    // the canonical bible before the shot-specific visual direction.
     $prompt = StoryboardPromptBudget::fit([
       'Create one production storyboard frame. No text, lettering, borders, split panels, or captions.',
+      'CHARACTER BIBLE — use these canonical identities for every character shown. Preserve their appearance, age, clothing, colors, accessories, and distinguishing traits. Do not invent or alter character designs: ' . $storyboard->get('character_bible')->value,
       'VISUAL STYLE: ' . $storyboard->get('visual_style')->value,
       'ASPECT RATIO: ' . $storyboard->get('aspect_ratio')->value,
       'THIS SHOT: ' . $shot->get('image_prompt')->value,
@@ -78,7 +79,6 @@ final class StoryboardManager {
       $after_prompt !== '' ? 'PROJECT GUIDANCE: ' . $after_prompt : '',
       $this->narrative->prompt($shot),
       'CONTINUITY BIBLE: ' . $storyboard->get('continuity_bible')->value,
-      'CHARACTER BIBLE: ' . $storyboard->get('character_bible')->value,
     ], (int) $storyboard->get('max_prompt_length')->value ?: 4000);
     $references = $this->narrative->references($shot);
     $settings = ['aspect_ratio' => (string) $storyboard->get('aspect_ratio')->value, 'variations' => 1];
