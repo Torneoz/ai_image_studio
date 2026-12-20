@@ -803,7 +803,7 @@ final class StudioForm extends FormBase {
         '#weight' => 999,
         '#title' => $this->t('Final joined video'),
         '#open' => TRUE,
-        '#description' => $this->t('Choose the clips to export. They are joined in the numbered order below; your original clips are never changed. Clips without audio receive silence so the final video remains in sync.'),
+        '#description' => $this->t('Choose the clips to export. They are joined in the numbered order below without re-encoding; your original clips are never changed. Clips must use matching H.264 video streams and matching AAC audio streams when audio is present.'),
         'compiled_video_turn_ids' => [
           '#type' => 'checkboxes',
           '#title' => $this->t('Clips in final video'),
