@@ -380,31 +380,43 @@ final class StoryboardForm extends FormBase {
       $names = [];
       foreach ($storage->loadByProperties(['storyboard_id' => $board->id()]) as $cast) {
         $names[mb_strtolower(trim((string) $cast->label()))] = $cast;
-        if ($cast->get('reference_snapshot')->isEmpty() && $cast->access('update')) {
-          $turn = $this->manager->generateCharacterPortrait($board, $cast);
-          if ($turn->get('status')->value !== 'completed') {
-            $this->messenger()->addWarning($this->t('Portrait failed for @name: @error', ['@name' => $cast->label(), '@error' => $turn->get('error_message')->value]));
-          }
-        }
       }
       $count = 0;
+      $updated = 0;
       foreach ($cards as $card) {
         $name = trim((string) ($card['name'] ?? ''));
         $bible = trim((string) ($card['bible'] ?? ''));
         $key = mb_strtolower($name);
-        if ($name === '' || $bible === '' || isset($names[$key])) {
+        if ($name === '' || $bible === '') {
           continue;
         }
-        $record = $storage->create(['title' => mb_substr($name, 0, 255), 'storyboard_id' => $board->id(), 'overrides' => $bible, 'voice_snapshot' => (string) ($card['voice'] ?? '')]);
+        if (isset($names[$key]) && is_object($names[$key])) {
+          $record = $names[$key];
+          if (!$record->access('update')) {
+            continue;
+          }
+          $record->set('title', mb_substr($name, 0, 255));
+          $record->set('overrides', $bible);
+          $record->set('voice_snapshot', (string) ($card['voice'] ?? ''));
+          $updated++;
+        }
+        else {
+          $record = $storage->create(['title' => mb_substr($name, 0, 255), 'storyboard_id' => $board->id(), 'overrides' => $bible, 'voice_snapshot' => (string) ($card['voice'] ?? '')]);
+          $names[$key] = $record;
+          $count++;
+        }
         $record->save();
         $turn = $this->manager->generateCharacterPortrait($board, $record);
         if ($turn->get('status')->value !== 'completed') {
           $this->messenger()->addWarning($this->t('Portrait failed for @name: @error', ['@name' => $name, '@error' => $turn->get('error_message')->value]));
         }
-        $names[$key] = TRUE;
-        $count++;
       }
-      $this->messenger()->addStatus($this->t('Created @count character cards. Existing cards were preserved.', ['@count' => $count]));
+      if ($count === 0 && $updated === 0) {
+        $this->messenger()->addWarning($this->t('No valid character cards were returned. Check that the character bible names at least one character and try again.'));
+      }
+      else {
+        $this->messenger()->addStatus($this->t('Character cards refreshed. Created @created and replaced @updated existing cards.', ['@created' => $count, '@updated' => $updated]));
+      }
     }
     catch (\Throwable $e) {
       $this->messenger()->addError($this->t('Character card generation failed: @error', ['@error' => $e->getMessage()]));
@@ -620,22 +632,27 @@ final class StoryboardForm extends FormBase {
     $castStorage = $this->entityTypeManager->getStorage('ai_storyboard_cast');
     $castIds = $castStorage->getQuery()->accessCheck(TRUE)->condition('storyboard_id', $board->id())->sort('title')->execute();
     $form['character_cards'] = ['#type' => 'details', '#title' => $this->t('Character Cards'), '#open' => TRUE, '#weight' => 19];
+    $form['character_cards']['grid'] = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['ai-storyboard-character-grid']],
+    ];
     foreach ($castStorage->loadMultiple($castIds) as $card) {
-      $bible = (string) ($card->get('bible_snapshot')->value ?: $card->get('overrides')->value);
-      $form['character_cards']['card_' . $card->id()] = [
+      $bible = (string) ($card->get('overrides')->value ?: $card->get('bible_snapshot')->value);
+      $form['character_cards']['grid']['card_' . $card->id()] = [
         '#type' => 'details', '#title' => $card->label(),
+        '#attributes' => ['class' => ['ai-storyboard-character-card']],
         'bible' => ['#plain_text' => $bible],
         'voice' => ['#plain_text' => (string) $card->get('voice_snapshot')->value],
         'edit' => $card->toLink($this->t('Edit character'), 'edit-form')->toRenderable(),
       ];
       foreach ($card->get('reference_snapshot')->referencedEntities() as $file) {
-        $form['character_cards']['card_' . $card->id()]['portrait_' . $file->id()] = [
+        $form['character_cards']['grid']['card_' . $card->id()]['portrait_' . $file->id()] = [
           '#theme' => 'image', '#uri' => $file->getFileUri(), '#alt' => $card->label(),
         ];
       }
     }
     if (!$castIds) {
-      $form['character_cards']['empty'] = ['#plain_text' => $this->t('No character cards yet. Generate them from the saved character bible.')];
+      $form['character_cards']['grid']['empty'] = ['#plain_text' => $this->t('No character cards yet. Generate them from the saved character bible.')];
     }
     $shot_storage = $this->entityTypeManager->getStorage('ai_storyboard_shot');
     $ids = $shot_storage->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->sort('position')->execute();
