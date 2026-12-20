@@ -139,8 +139,9 @@ abstract class NarrativeEntity extends ContentEntityBase {
       }
       $revision_id = $this->get('source_revision')->value;
       $source_type = $this->get('source_id')->getFieldDefinition()->getSetting('target_type');
-      $pinned = $revision_id ? \Drupal::entityTypeManager()->getStorage($source_type)->loadRevision($revision_id) : NULL;
-      if (!$pinned || $pinned->id() != $this->get('source_id')->target_id || ($original && $this->get('source_id')->target_id != $original->get('source_id')->target_id)) {
+      $source_id = $this->get('source_id')->target_id;
+      $pinned = $source_id && $revision_id ? \Drupal::entityTypeManager()->getStorage($source_type)->loadRevision($revision_id) : NULL;
+      if ($source_id && (!$pinned || $pinned->id() != $source_id || ($original && $source_id != $original->get('source_id')->target_id))) {
         $this->refreshLibrary();
       }
     }
