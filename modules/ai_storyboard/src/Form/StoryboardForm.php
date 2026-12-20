@@ -379,7 +379,13 @@ final class StoryboardForm extends FormBase {
       $storage = $this->entityTypeManager->getStorage('ai_storyboard_cast');
       $names = [];
       foreach ($storage->loadByProperties(['storyboard_id' => $board->id()]) as $cast) {
-        $names[mb_strtolower(trim((string) $cast->label()))] = TRUE;
+        $names[mb_strtolower(trim((string) $cast->label()))] = $cast;
+        if ($cast->get('reference_snapshot')->isEmpty() && $cast->access('update')) {
+          $turn = $this->manager->generateCharacterPortrait($board, $cast);
+          if ($turn->get('status')->value !== 'completed') {
+            $this->messenger()->addWarning($this->t('Portrait failed for @name: @error', ['@name' => $cast->label(), '@error' => $turn->get('error_message')->value]));
+          }
+        }
       }
       $count = 0;
       foreach ($cards as $card) {
@@ -389,7 +395,12 @@ final class StoryboardForm extends FormBase {
         if ($name === '' || $bible === '' || isset($names[$key])) {
           continue;
         }
-        $storage->create(['title' => mb_substr($name, 0, 255), 'storyboard_id' => $board->id(), 'overrides' => $bible, 'voice_snapshot' => (string) ($card['voice'] ?? '')])->save();
+        $record = $storage->create(['title' => mb_substr($name, 0, 255), 'storyboard_id' => $board->id(), 'overrides' => $bible, 'voice_snapshot' => (string) ($card['voice'] ?? '')]);
+        $record->save();
+        $turn = $this->manager->generateCharacterPortrait($board, $record);
+        if ($turn->get('status')->value !== 'completed') {
+          $this->messenger()->addWarning($this->t('Portrait failed for @name: @error', ['@name' => $name, '@error' => $turn->get('error_message')->value]));
+        }
         $names[$key] = TRUE;
         $count++;
       }
@@ -617,6 +628,11 @@ final class StoryboardForm extends FormBase {
         'voice' => ['#plain_text' => (string) $card->get('voice_snapshot')->value],
         'edit' => $card->toLink($this->t('Edit character'), 'edit-form')->toRenderable(),
       ];
+      foreach ($card->get('reference_snapshot')->referencedEntities() as $file) {
+        $form['character_cards']['card_' . $card->id()]['portrait_' . $file->id()] = [
+          '#theme' => 'image', '#uri' => $file->getFileUri(), '#alt' => $card->label(),
+        ];
+      }
     }
     if (!$castIds) {
       $form['character_cards']['empty'] = ['#plain_text' => $this->t('No character cards yet. Generate them from the saved character bible.')];

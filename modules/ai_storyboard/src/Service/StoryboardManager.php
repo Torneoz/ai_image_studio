@@ -102,4 +102,28 @@ final class StoryboardManager {
     return $turn;
   }
 
+  /** Generate and retain a portrait on a project character. */
+  public function generateCharacterPortrait(object $board, object $card): object {
+    $session = $this->prepareSession($board);
+    $bible = trim((string) ($card->get('bible_snapshot')->value ?: $card->get('overrides')->value));
+    $prompt = implode("\n\n", [
+      'Create a single character reference portrait for ' . $card->label() . '. Neutral background, clear face and wardrobe, consistent original design, no text.',
+      'CHARACTER: ' . $bible,
+      'VISUAL STYLE: ' . $board->get('visual_style')->value,
+      'PROJECT GUIDANCE: ' . $board->get('after_prompt')->value,
+    ]);
+    $turn = $this->imageGenerator->generate($session, $prompt, (string) $board->get('image_model')->value, NULL, NULL, [
+      'aspect_ratio' => '1:1', 'variations' => 1,
+      'skip_moderation' => (bool) $board->get('skip_moderation')->value,
+    ]);
+    if ($turn->get('status')->value === 'completed' && ($image = $turn->get('image')->entity)) {
+      $references = $card->get('reference_snapshot')->getValue();
+      if (!in_array((string) $image->id(), array_map(static fn($item) => (string) $item['target_id'], $references), TRUE)) {
+        $card->get('reference_snapshot')->appendItem(['target_id' => $image->id()]);
+        $card->save();
+      }
+    }
+    return $turn;
+  }
+
 }
