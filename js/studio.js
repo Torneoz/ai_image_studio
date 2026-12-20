@@ -202,6 +202,24 @@
             };
             compileSelectAll?.addEventListener('click', () => setCompileChoices(true));
             compileClear?.addEventListener('click', () => setCompileChoices(false));
+            studio.addEventListener('submit', (event) => {
+              if (event.submitter !== compileSubmit) {
+                return;
+              }
+              // The visible submit value includes the current selection count,
+              // which differs from the server-rendered value. Tell Form API
+              // which button was pressed by its stable name instead.
+              let triggeringName = studio.querySelector(
+                'input[name="_triggering_element_name"]',
+              );
+              if (!triggeringName) {
+                triggeringName = document.createElement('input');
+                triggeringName.type = 'hidden';
+                triggeringName.name = '_triggering_element_name';
+                studio.append(triggeringName);
+              }
+              triggeringName.value = compileSubmit.name;
+            });
             updateCompileControl();
           }
 

@@ -837,6 +837,10 @@ final class StudioForm extends FormBase {
             '#limit_validation_errors' => [['compiled_video', 'compiled_video_turn_ids']],
             '#attributes' => [
               'data-ai-image-studio-compile-submit' => '',
+              // Session forms contain required controls hidden by #states.
+              // A browser must not block this independent export action on
+              // fields used only by image or video generation.
+              'formnovalidate' => TRUE,
               'title' => $this->t('Join and download the selected videos in oldest-first order.'),
             ],
           ],
