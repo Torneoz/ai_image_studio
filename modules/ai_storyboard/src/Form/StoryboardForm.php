@@ -370,7 +370,7 @@ final class StoryboardForm extends FormBase {
 
   public function generateCharacterCards(array &$form, FormStateInterface $form_state): void {
     $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
-    if (!$board || !$board->access('update') || !$this->entityTypeManager->getStorage('ai_storyboard_cast')->createAccess()) {
+    if (!$board || !$board->access('update') || !$this->entityTypeManager->getAccessControlHandler('ai_storyboard_cast')->createAccess()) {
       $this->messenger()->addError($this->t('You cannot create character cards for this project.'));
       return;
     }
