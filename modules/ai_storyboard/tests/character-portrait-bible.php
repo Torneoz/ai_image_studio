@@ -10,6 +10,7 @@ foreach ([
   "'CANONICAL PROJECT CHARACTER BIBLE:\\n' . \$project_bible",
   "'CHARACTER-SPECIFIC BIBLE AND OVERRIDES:\\n' . \$bible",
   'Preserve every stated physical trait, age, clothing item, color, accessory, and distinguishing feature.',
+  '$card->set(\'reference_snapshot\', $image->id())->save();',
 ] as $required) {
   if (!str_contains($manager, $required)) {
     throw new RuntimeException('Character portrait generation is missing required bible guidance.');

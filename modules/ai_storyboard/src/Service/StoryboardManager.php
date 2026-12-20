@@ -121,7 +121,7 @@ final class StoryboardManager {
     ]);
     $image = $turn->get('image')->entity;
     if ($turn->get('status')->value === 'completed' && $image) {
-      $card->set('reference_snapshot', [['target_id' => $image->id()]])->save();
+      $card->set('reference_snapshot', $image->id())->save();
     }
     return $turn;
   }
