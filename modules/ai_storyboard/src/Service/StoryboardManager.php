@@ -106,17 +106,21 @@ final class StoryboardManager {
   public function generateCharacterPortrait(object $board, object $card): object {
     $session = $this->prepareSession($board);
     $bible = trim((string) ($card->get('overrides')->value ?: $card->get('bible_snapshot')->value));
+    $project_bible = trim((string) $board->get('character_bible')->value);
     $prompt = implode("\n\n", [
-      'Create a single character reference portrait for ' . $card->label() . '. Neutral background, clear face and wardrobe, consistent original design, no text.',
-      'CHARACTER: ' . $bible,
-      'VISUAL STYLE: ' . $board->get('visual_style')->value,
-      'PROJECT GUIDANCE: ' . $board->get('after_prompt')->value,
+      'Create a faithful visual reference portrait of the named character. Treat the character bible as the source of truth. Preserve every stated physical trait, age, clothing item, color, accessory, and distinguishing feature. Do not substitute a generic design, omit defining details, or add conflicting traits. Show one character only, full head and upper body, face clearly visible, neutral background, no text.',
+      'CHARACTER NAME: ' . $card->label(),
+      'CANONICAL PROJECT CHARACTER BIBLE:\n' . $project_bible,
+      'CHARACTER-SPECIFIC BIBLE AND OVERRIDES:\n' . $bible,
+      'VISUAL STYLE: ' . (string) $board->get('visual_style')->value,
+      trim((string) $board->get('after_prompt')->value) !== '' ? 'ADDITIONAL PROJECT GUIDANCE:\n' . trim((string) $board->get('after_prompt')->value) : '',
     ]);
     $turn = $this->imageGenerator->generate($session, $prompt, (string) $board->get('image_model')->value, NULL, NULL, [
       'aspect_ratio' => '1:1', 'variations' => 1,
       'skip_moderation' => (bool) $board->get('skip_moderation')->value,
     ]);
-    if ($turn->get('status')->value === 'completed' && ($image = $turn->get('image')->entity)) {
+    $image = $turn->get('image')->entity;
+    if ($turn->get('status')->value === 'completed' && $image) {
       $card->set('reference_snapshot', [['target_id' => $image->id()]])->save();
     }
     return $turn;
