@@ -223,6 +223,13 @@ final class StoryboardForm extends FormBase {
         '#value' => $this->t('Rebuild shots from script'),
         '#submit' => ['::rebuildShots'],
       ];
+      $form['storyboard_actions']['buttons']['character_cards'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Generate Character Cards'),
+        '#submit' => ['::generateCharacterCards'],
+        '#limit_validation_errors' => [],
+        '#access' => $ai_storyboard->access('update') && (bool) $ai_storyboard->get('character_bible')->value,
+      ];
       $form['storyboard_actions']['buttons']['download_images'] = [
         '#type' => 'link',
         '#title' => $this->t('Download images'),
@@ -357,6 +364,39 @@ final class StoryboardForm extends FormBase {
         $shot->save();
         $this->messenger()->addStatus($this->t('Video removed from the shot. The keyframe and original video remain available.'));
       }
+    }
+    $form_state->setRebuild();
+  }
+
+  public function generateCharacterCards(array &$form, FormStateInterface $form_state): void {
+    $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
+    if (!$board || !$board->access('update') || !$this->entityTypeManager->getStorage('ai_storyboard_cast')->createAccess()) {
+      $this->messenger()->addError($this->t('You cannot create character cards for this project.'));
+      return;
+    }
+    try {
+      $cards = $this->breakdown->characterCards((string) $board->get('chat_model')->value, (string) $board->get('character_bible')->value, (bool) $board->get('skip_moderation')->value);
+      $storage = $this->entityTypeManager->getStorage('ai_storyboard_cast');
+      $names = [];
+      foreach ($storage->loadByProperties(['storyboard_id' => $board->id()]) as $cast) {
+        $names[mb_strtolower(trim((string) $cast->label()))] = TRUE;
+      }
+      $count = 0;
+      foreach ($cards as $card) {
+        $name = trim((string) ($card['name'] ?? ''));
+        $bible = trim((string) ($card['bible'] ?? ''));
+        $key = mb_strtolower($name);
+        if ($name === '' || $bible === '' || isset($names[$key])) {
+          continue;
+        }
+        $storage->create(['title' => mb_substr($name, 0, 255), 'storyboard_id' => $board->id(), 'overrides' => $bible, 'voice_snapshot' => (string) ($card['voice'] ?? '')])->save();
+        $names[$key] = TRUE;
+        $count++;
+      }
+      $this->messenger()->addStatus($this->t('Created @count character cards. Existing cards were preserved.', ['@count' => $count]));
+    }
+    catch (\Throwable $e) {
+      $this->messenger()->addError($this->t('Character card generation failed: @error', ['@error' => $e->getMessage()]));
     }
     $form_state->setRebuild();
   }

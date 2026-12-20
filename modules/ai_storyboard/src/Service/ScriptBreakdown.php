@@ -20,6 +20,34 @@ final class ScriptBreakdown {
     private readonly ConfigFactoryInterface $configFactory,
   ) {}
 
+  /** Extract individual character cards from the canonical project bible. */
+  public function characterCards(string $modelOption, string $bible, bool $skipModeration = FALSE): array {
+    if (trim($bible) === '') {
+      throw new \InvalidArgumentException('Save a character bible first.');
+    }
+    $parts = explode('__', $modelOption);
+    if (count($parts) !== 2) {
+      throw new \InvalidArgumentException('Select a valid chat model.');
+    }
+    $provider = $this->providerManager->createInstance($parts[0], ['http_client_options' => ['timeout' => $this->getRequestTimeout()]]);
+    $model = $this->providerManager->getModelNameFromSimpleOption($modelOption);
+    if (!$provider->isUsable() || $model === '') {
+      throw new \InvalidArgumentException('The selected chat model is unavailable.');
+    }
+    $input = new ChatInput([new ChatMessage('user', $bible)]);
+    $input->setSystemPrompt('Extract one character card per distinct character explicitly described in the supplied character bible. Preserve names, appearance, wardrobe, distinguishing traits and voice. Do not invent identities. Return only JSON with a characters array; each entry has name, bible and voice strings.');
+    $tags = ['ai_storyboard'];
+    if ($parts[0] === 'openai' && $skipModeration) {
+      $tags[] = 'skip_moderation';
+    }
+    $text = $provider->chat($input, $model, $tags)->getNormalized()->getText();
+    $data = json_decode($this->stripCodeFence($text), TRUE, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($data['characters'] ?? NULL)) {
+      throw new \UnexpectedValueException('The provider returned no character cards.');
+    }
+    return $data['characters'];
+  }
+
   /**
    * Leaves headroom within the worker's execution limit and queue lease.
    */
