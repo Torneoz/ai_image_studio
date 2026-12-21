@@ -191,6 +191,49 @@ final class StoryboardManager {
     return $turn;
   }
 
+  /**
+   * Generates a location reference image for one Scene without characters.
+   */
+  public function generateLocationCard(object $storyboard, object $scene): object {
+    $session = $this->prepareSession($storyboard);
+    $location_name = trim((string) ($scene->get('source_label')->value ?: $scene->label()));
+    $location_bible = trim((string) ($scene->get('overrides')->value ?: $scene->get('bible_snapshot')->value));
+    if ($location_bible === '' && $scene->get('source_id')->entity) {
+      $location_bible = trim((string) $scene->get('source_id')->entity->get('bible')->value);
+    }
+    $prompt = StoryboardPromptBudget::fit([
+      'Create a clean visual reference image of one story location. Show the architecture, geography, materials, landmarks and spatial layout clearly. No people, characters, animals, story action, text, labels, borders or split panels.',
+      'LOCATION: ' . $location_name,
+      'PINNED LOCATION BIBLE: ' . $location_bible,
+      'SCENE CONDITIONS: ' . (string) $scene->get('conditions')->value,
+      'VISUAL STYLE: ' . (string) $storyboard->get('visual_style')->value,
+      trim((string) $storyboard->get('after_prompt')->value) !== '' ? 'PROJECT GUIDANCE: ' . trim((string) $storyboard->get('after_prompt')->value) : '',
+    ], (int) $storyboard->get('max_prompt_length')->value ?: 4000);
+    $references = $scene->get('reference_snapshot')->referencedEntities();
+    $settings = [
+      'aspect_ratio' => (string) $storyboard->get('aspect_ratio')->value,
+      'variations' => 1,
+      'skip_moderation' => (bool) $storyboard->get('skip_moderation')->value,
+    ];
+    $supports_references = $this->imageGenerator->supportsMultipleImages((string) $storyboard->get('image_model')->value);
+    if ($references && $supports_references) {
+      $settings['reference_file_ids'] = array_map(static fn(object $file): int => (int) $file->id(), $references);
+    }
+    $turn = $this->imageGenerator->generate(
+      $session,
+      $prompt,
+      (string) $storyboard->get('image_model')->value,
+      NULL,
+      $supports_references ? ($references[0] ?? NULL) : NULL,
+      $settings,
+    );
+    $image = $turn->get('image')->entity;
+    if ($turn->get('status')->value === 'completed' && $image) {
+      $scene->set('location_card_image', $image->id())->save();
+    }
+    return $turn;
+  }
+
   /** Generate and retain a portrait on a project character. */
   public function generateCharacterPortrait(object $board, object $card): object {
     $session = $this->prepareSession($board);
