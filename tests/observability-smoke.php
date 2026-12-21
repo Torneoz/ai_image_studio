@@ -10,7 +10,7 @@ use Drupal\ai_image_studio\Service\GenerationObservability;
 use Drupal\Core\Config\ConfigFactory;
 use Drupal\Core\Config\MemoryStorage;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
-use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Psr\Log\AbstractLogger;
@@ -70,7 +70,7 @@ $turn->set('provider_metadata', ['progress' => 50, 'url' => 'https://example.com
 $reporter->turnSaved($turn);
 $check(count($sink->records) === 3 && !str_contains(json_encode($sink->records), 'example.com'), 'Changed progress is reported without raw provider URLs');
 $response = new Response(400, [], json_encode(['error' => ['message' => 'Prompt too long; Bearer secretvalue https://example.com/?token=secret', 'code' => 'invalid_prompt']]));
-$wrapped = new RuntimeException('xAI video API returned HTTP 400.', 0, new RequestException('Bad request', new Request('POST', 'https://api.x.ai/v1/videos/generations'), $response));
+$wrapped = new RuntimeException('xAI video API returned HTTP 400.', 0, new BadResponseException('Bad request', new Request('POST', 'https://api.x.ai/v1/videos/generations'), $response));
 $diagnostic = GenerationDiagnostics::fromException($wrapped);
 $check($diagnostic['http_status'] === 400 && $diagnostic['provider_code'] === 'invalid_prompt' && str_contains($diagnostic['message'], 'Prompt too long'), 'Wrapped provider validation details are recovered');
 $check(($diagnostic['failure_type'] ?? '') === 'request_validation', 'Prompt rejection is classified as request validation');
