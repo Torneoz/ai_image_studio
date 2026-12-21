@@ -15,6 +15,27 @@ function ai_storyboard_update_10017(): string {
   return 'Added storyboard moderation preference.';
 }
 
+/**
+ * Adds per-character rendered voice provider/model selections.
+ */
+function ai_storyboard_update_10018(): string {
+  $definitions = [
+    'ai_storyboard_character' => 'ai_storyboard_character',
+    'ai_storyboard_cast' => 'ai_storyboard_cast',
+  ];
+  foreach ($definitions as $entity_type_id => $bundle) {
+    $type = \Drupal::entityTypeManager()->getDefinition($entity_type_id);
+    $field = \Drupal\ai_storyboard\Entity\NarrativeEntity::baseFieldDefinitions($type)['voice_model'];
+    \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+      'voice_model',
+      $entity_type_id,
+      $bundle,
+      $field,
+    );
+  }
+  return 'Added rendered voice provider/model fields to character entities.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;

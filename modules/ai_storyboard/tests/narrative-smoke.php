@@ -37,7 +37,7 @@ try {
   $other = $create('ai_storyboard', ['title' => 'Other narrative fixture', 'uid' => 424242]);
   $location = $create('ai_storyboard_location', ['title' => 'Hall', 'bible' => 'Red stone arches.']);
   $file = $create('file', ['uid' => 1, 'filename' => 'narrative-smoke.jpg', 'uri' => 'private://narrative-smoke-' . bin2hex(random_bytes(8)) . '.jpg', 'filemime' => 'image/jpeg', 'status' => 1]);
-  $character = $create('ai_storyboard_character', ['title' => 'Mira', 'bible' => 'Silver eyes.', 'voice' => 'Warm alto.', 'references' => [$file->id()]]);
+  $character = $create('ai_storyboard_character', ['title' => 'Mira', 'bible' => 'Silver eyes.', 'voice' => 'Warm alto.', 'voice_model' => 'openai__gpt-4o-mini-tts', 'references' => [$file->id()]]);
   $revision = (int) $character->getRevisionId();
   $cast = $create('ai_storyboard_cast', ['title' => 'Mira in production', 'storyboard_id' => $project->id(), 'source_id' => $character->id(), 'overrides' => 'Blue coat.']);
   $scene = $create('ai_storyboard_scene', ['title' => 'Arrival', 'storyboard_id' => $project->id(), 'scene_number' => 1, 'source_id' => $location->id(), 'conditions' => 'Dawn, raining.', 'cast_ids' => [$cast->id()], 'character_states' => 'Mira is soaked.']);
@@ -47,6 +47,7 @@ try {
   $third = $create('ai_storyboard_shot', ['title' => 'Cut away', 'storyboard_id' => $project->id(), 'scene_id' => $next_scene->id(), 'position' => 3]);
   $foreign = $create('ai_storyboard_scene', ['title' => 'Other owner scene', 'storyboard_id' => $other->id(), 'scene_number' => 1]);
   $check((int) $cast->get('source_revision')->value === $revision, 'New project cast pins the library revision');
+  $check($cast->get('voice_model')->value === 'openai__gpt-4o-mini-tts', 'New project cast snapshots the rendered voice provider/model');
   $character->set('bible', 'Golden eyes.')->set('voice', 'Low whisper.')->set('references', [])->save();
   $check((int) $character->getRevisionId() !== $revision, 'Library saves create new revisions');
   $check($manager->getStorage('ai_storyboard_character')->loadRevision($revision)->get('bible')->value === 'Silver eyes.', 'Historical library revision is preserved');
@@ -59,7 +60,7 @@ try {
   $check($cast->get('bible_snapshot')->value === 'Golden eyes.' && $cast->get('overrides')->value === 'Green coat.', 'Explicit refresh adopts latest bible and preserves overrides');
   $cast->refreshLibrary($revision);
   $cast->save();
-  $check($cast->get('voice_snapshot')->value === 'Warm alto.', 'Historical version can be explicitly selected');
+  $check($cast->get('voice_snapshot')->value === 'Warm alto.' && $cast->get('voice_model')->value === 'openai__gpt-4o-mini-tts', 'Historical version restores its voice description and provider/model');
   foreach (['ai_storyboard_cast', 'ai_storyboard_scene', 'ai_storyboard_shot'] as $type) {
     $manager->getStorage($type)->resetCache();
   }

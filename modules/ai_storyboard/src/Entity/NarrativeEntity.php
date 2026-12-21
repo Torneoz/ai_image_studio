@@ -27,6 +27,12 @@ abstract class NarrativeEntity extends ContentEntityBase {
     if (in_array($id, ['ai_storyboard_location', 'ai_storyboard_character'], TRUE)) {
       $fields['bible'] = self::text($id === 'ai_storyboard_location' ? 'Location bible' : 'Character bible')->setRequired(TRUE);
       $fields['voice'] = self::text('Voice description');
+      if ($id === 'ai_storyboard_character') {
+        $fields['voice_model'] = BaseFieldDefinition::create('string')
+          ->setLabel(new TranslatableMarkup('Rendered voice provider/model'))
+          ->setSetting('max_length', 383)
+          ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 7]);
+      }
       $fields['references'] = BaseFieldDefinition::create('file')
         ->setLabel(new TranslatableMarkup('Reference images'))
         ->setCardinality(-1)
@@ -53,6 +59,12 @@ abstract class NarrativeEntity extends ContentEntityBase {
       $fields['source_label'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Pinned library name'))->setSetting('max_length', 255);
       $fields['bible_snapshot'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Pinned bible'));
       $fields['voice_snapshot'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Pinned voice'));
+      if ($id === 'ai_storyboard_cast') {
+        $fields['voice_model'] = BaseFieldDefinition::create('string')
+          ->setLabel(new TranslatableMarkup('Rendered voice provider/model'))
+          ->setSetting('max_length', 383)
+          ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 7]);
+      }
       $fields['reference_snapshot'] = BaseFieldDefinition::create('entity_reference')
         ->setLabel(new TranslatableMarkup('Pinned reference images'))->setSetting('target_type', 'file')->setCardinality(-1);
       $fields['overrides'] = self::text($is_scene ? 'Scene location overrides' : 'Project appearance and voice overrides');
@@ -114,6 +126,9 @@ abstract class NarrativeEntity extends ContentEntityBase {
     $this->set('source_label', $source?->label() ?? '');
     $this->set('bible_snapshot', $source?->get('bible')->value ?? '');
     $this->set('voice_snapshot', $source && $source->hasField('voice') ? $source->get('voice')->value : '');
+    if ($this->hasField('voice_model')) {
+      $this->set('voice_model', $source && $source->hasField('voice_model') ? $source->get('voice_model')->value : '');
+    }
     $this->set('reference_snapshot', array_map(static fn(array $item): array => ['target_id' => $item['target_id']], $source?->get('references')->getValue() ?? []));
   }
 

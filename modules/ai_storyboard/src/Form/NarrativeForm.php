@@ -38,6 +38,19 @@ final class NarrativeForm extends ContentEntityForm {
       }
     }
     $form = parent::form($form, $form_state);
+    if ($this->entity->hasField('voice_model')) {
+      $options = $this->voiceModelOptions();
+      $selected = (string) $this->entity->get('voice_model')->value;
+      if ($selected !== '' && !isset($options[$selected])) {
+        $options[$selected] = $this->t('@model (currently unavailable)', ['@model' => $selected]);
+      }
+      $form['voice_model']['#type'] = 'select';
+      $form['voice_model']['#title'] = $this->t('Rendered voice provider/model');
+      $form['voice_model']['#options'] = ['' => $this->t('- Use project default -')] + $options;
+      $form['voice_model']['#default_value'] = $selected;
+      $form['voice_model']['#description'] = $this->t('Select the text-to-speech provider/model to use when rendering this character’s voice.');
+      $form['voice_model']['#weight'] = 7;
+    }
     if ($this->entity->hasField('bible')) {
       $form['guidance'] = [
         '#type' => 'item',
@@ -79,6 +92,18 @@ final class NarrativeForm extends ContentEntityForm {
       ];
     }
     return $form;
+  }
+
+  /**
+   * Returns configured text-to-speech provider/model options.
+   */
+  private function voiceModelOptions(): array {
+    try {
+      return \Drupal::service('ai.provider')->getSimpleProviderModelOptions('text_to_speech', FALSE);
+    }
+    catch (\Throwable) {
+      return [];
+    }
   }
 
   /**
