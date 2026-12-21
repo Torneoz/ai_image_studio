@@ -140,6 +140,19 @@ ai_storyboard.generate_shot:
         type: entity:ai_storyboard
       ai_storyboard_shot:
         type: entity:ai_storyboard_shot
+
+ai_storyboard.generate_shot_status:
+  path: '/admin/content/ai-storyboard/{ai_storyboard}/shot/{ai_storyboard_shot}/generate/status'
+  defaults:
+    _controller: '\Drupal\ai_storyboard\Controller\StoryboardRenderStatusController::status'
+  requirements:
+    _entity_access: 'ai_storyboard_shot.update'
+  options:
+    parameters:
+      ai_storyboard:
+        type: entity:ai_storyboard
+      ai_storyboard_shot:
+        type: entity:ai_storyboard_shot
 ai_storyboard.generate_all:
   path: '/admin/content/ai-storyboard/{ai_storyboard}/generate-all'
   defaults:

@@ -59,6 +59,11 @@ final class GenerateShotForm extends FormBase {
     $models = $this->imageGenerator->getModelOptions('text_to_image');
     $form['#prefix'] = '<div id="ai-storyboard-generate-shot">';
     $form['#suffix'] = '</div>';
+    $form['#attached']['library'][] = 'ai_storyboard/generate_shot';
+    $form['#attached']['drupalSettings']['aiStoryboardGenerateShot']['statusUrl'] = Url::fromRoute('ai_storyboard.generate_shot_status', [
+      'ai_storyboard' => $this->storyboard->id(),
+      'ai_storyboard_shot' => $this->shot->id(),
+    ])->toString();
     $form['question'] = [
       '#type' => 'html_tag',
       '#tag' => 'h1',
@@ -112,7 +117,7 @@ final class GenerateShotForm extends FormBase {
         throw new \InvalidArgumentException('Select an available keyframe generation model.');
       }
       $this->storyboard->set('image_model', $model)->save();
-      $turn = $this->manager->generateShot($this->storyboard, $this->shot, (array) $form_state->getValue('badges'));
+      $turn = $this->manager->generateShot($this->storyboard, $this->shot, (array) $form_state->getValue('badges'), TRUE);
       $this->storeTurnResult($form_state, $turn);
     }
     catch (\Throwable $e) {
@@ -144,6 +149,12 @@ final class GenerateShotForm extends FormBase {
    * Builds a success or failure result box with render details.
    */
   private function buildResult(FormStateInterface $form_state): array {
+    if (!$form_state->get('render_turn_id') && !$form_state->get('render_error')) {
+      $previous_turn = $this->shot->get('studio_turn_id')->entity;
+      if ($previous_turn) {
+        $this->storeTurnResult($form_state, $previous_turn);
+      }
+    }
     $error = (string) $form_state->get('render_error');
     $turn_id = (int) $form_state->get('render_turn_id');
     if ($error === '' && $turn_id === 0) {
@@ -156,6 +167,12 @@ final class GenerateShotForm extends FormBase {
         'class' => ['messages', $error !== '' || !$form_state->get('render_success') ? 'messages--error' : 'messages--status', 'ai-storyboard-generation-result'],
       ],
     ];
+    if (in_array((string) $form_state->get('render_status'), ['queued', 'processing'], TRUE)) {
+      $result['#attributes']['class'][] = 'ai-storyboard-render-pending';
+      $result['title'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Keyframe queued')];
+      $result['message'] = ['#plain_text' => $this->t('The provider is rendering this keyframe. This panel will update automatically with the result or full error details.')];
+      return $result;
+    }
     if ($error !== '') {
       $result['title'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Keyframe generation failed')];
       $turn = $turn_id > 0 ? \Drupal::entityTypeManager()->getStorage('ai_image_studio_turn')->load($turn_id) : NULL;

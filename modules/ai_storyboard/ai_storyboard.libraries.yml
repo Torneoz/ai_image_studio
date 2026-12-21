@@ -3,3 +3,11 @@ workspace:
     theme:
       css/storyboard.css: {}
 
+generate_shot:
+  js:
+    js/generate-shot.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once
+

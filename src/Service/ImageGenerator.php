@@ -214,6 +214,7 @@ final class ImageGenerator {
     string $output_type = 'image',
     ?object $replay_of = NULL,
     ?int $sequence = NULL,
+    bool $queue = FALSE,
   ): object {
     $generation_settings = $this->badgeSettings($generation_settings, $output_type === 'video');
     $requested_generation_settings = $generation_settings;
@@ -272,9 +273,9 @@ final class ImageGenerator {
     ]);
     $turn->save();
 
-    if ($output_type === 'video'
+    if ($queue || ($output_type === 'video'
       && $this->configFactory->get('ai_image_studio.settings')
-        ->get('async_video_generation') !== FALSE) {
+        ->get('async_video_generation') !== FALSE)) {
       $turn->set('status', 'queued');
       $turn->save();
       $this->queueFactory->get('ai_image_studio_generation')

@@ -63,7 +63,7 @@ final class StoryboardManager {
   /**
    * Generates or regenerates one shot and returns the Image Studio turn.
    */
-  public function generateShot(object $storyboard, object $shot, array $badge_settings = []): object {
+  public function generateShot(object $storyboard, object $shot, array $badge_settings = [], bool $queue = FALSE): object {
     $session = $this->prepareSession($storyboard);
     $after_prompt = trim((string) $storyboard->get('after_prompt')->value);
     // Keep character identity near the front so budget compaction cannot drop
@@ -95,6 +95,7 @@ final class StoryboardManager {
       NULL,
       $supports_references ? ($references[0] ?? NULL) : NULL,
       $settings,
+      queue: $queue,
     );
     $shot->set('studio_turn_id', $turn->id());
     $shot->set('status', $turn->get('status')->value === 'completed' ? 'generated' : 'draft');
