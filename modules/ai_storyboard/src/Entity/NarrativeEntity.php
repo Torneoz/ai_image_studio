@@ -26,6 +26,11 @@ abstract class NarrativeEntity extends ContentEntityBase {
     $id = $entity_type->id();
     if (in_array($id, ['ai_storyboard_location', 'ai_storyboard_character'], TRUE)) {
       $fields['bible'] = self::text($id === 'ai_storyboard_location' ? 'Location bible' : 'Character bible')->setRequired(TRUE);
+      if ($id === 'ai_storyboard_location') {
+        $fields['location_card_image'] = BaseFieldDefinition::create('entity_reference')
+          ->setLabel(new TranslatableMarkup('Generated Location Card image'))
+          ->setSetting('target_type', 'file');
+      }
       $fields['voice'] = self::text('Voice description');
       if ($id === 'ai_storyboard_character') {
         $fields['voice_model'] = BaseFieldDefinition::create('string')
@@ -46,7 +51,7 @@ abstract class NarrativeEntity extends ContentEntityBase {
         unset($fields['voice']);
       }
       foreach ($fields as $name => $field) {
-        if (!in_array($name, ['id', 'uuid', 'revision_id'], TRUE)) {
+        if (!in_array($name, ['id', 'uuid', 'revision_id', 'location_card_image'], TRUE)) {
           $field->setRevisionable(TRUE);
         }
       }

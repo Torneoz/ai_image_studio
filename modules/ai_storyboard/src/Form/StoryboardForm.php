@@ -542,7 +542,7 @@ final class StoryboardForm extends FormBase {
     $form_state->setRebuild();
   }
 
-  /** Generates one clean location reference image for each saved Scene. */
+  /** Generates one clean location reference image for each shared Location used by the project. */
   public function generateLocationCards(array &$form, FormStateInterface $form_state): void {
     $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
     if (!$board || !$board->access('update')) {
@@ -555,31 +555,43 @@ final class StoryboardForm extends FormBase {
       ->sort('scene_number')
       ->execute();
     if (!$ids) {
-      $this->messenger()->addWarning($this->t('Save the shot breakdown first so there are Scenes for Location Cards.'));
+      $this->messenger()->addWarning($this->t('Save the shot breakdown first so Scenes can identify the shared Locations.'));
       $form_state->setRebuild();
       return;
     }
+    $locations = [];
+    foreach ($storage->loadMultiple($ids) as $scene) {
+      if ($location_id = $scene->get('source_id')->target_id) {
+        $locations[$location_id] = TRUE;
+      }
+    }
+    if (!$locations) {
+      $this->messenger()->addWarning($this->t('No shared Locations are linked to these Scenes. Edit a Scene and select its shared Location first.'));
+      $form_state->setRebuild();
+      return;
+    }
+    $location_entities = $this->entityTypeManager->getStorage('ai_storyboard_location')->loadMultiple(array_keys($locations));
     $succeeded = 0;
     $failed = 0;
-    foreach ($storage->loadMultiple($ids) as $scene) {
+    foreach ($location_entities as $location) {
       try {
-        $turn = $this->manager->generateLocationCard($board, $scene);
+        $turn = $this->manager->generateLocationCard($board, $location);
         if ($turn->get('status')->value === 'completed' && $turn->get('image')->entity) {
           $succeeded++;
           continue;
         }
         $failed++;
         $error = trim((string) $turn->get('error_message')->value) ?: $this->t('The provider did not return an image.');
-        $this->messenger()->addWarning($this->t('Location Card failed for @scene: @error', ['@scene' => $scene->label(), '@error' => $error]));
+        $this->messenger()->addWarning($this->t('Location Card failed for @location: @error', ['@location' => $location->label(), '@error' => $error]));
       }
       catch (\Throwable $exception) {
         $failed++;
-        $this->messenger()->addWarning($this->t('Location Card failed for @scene: @error', ['@scene' => $scene->label(), '@error' => $exception->getMessage()]));
+        $this->messenger()->addWarning($this->t('Location Card failed for @location: @error', ['@location' => $location->label(), '@error' => $exception->getMessage()]));
       }
     }
-    $this->messenger()->addStatus($this->t('Location Cards generated for @success of @total Scenes. @failed failed.', [
+    $this->messenger()->addStatus($this->t('Location Cards generated for @success of @total shared Locations. @failed failed.', [
       '@success' => $succeeded,
-      '@total' => count($ids),
+      '@total' => count($location_entities),
       '@failed' => $failed,
     ]));
     $form_state->setRebuild();
@@ -797,24 +809,27 @@ final class StoryboardForm extends FormBase {
       '#type' => 'container',
       '#attributes' => ['class' => ['ai-storyboard-character-grid']],
     ];
-    foreach ($sceneStorage->loadMultiple($sceneIds) as $scene) {
-      $card_key = 'scene_' . $scene->id();
-      $location_name = (string) ($scene->get('source_label')->value ?: $scene->label());
+    $scenes = $sceneStorage->loadMultiple($sceneIds);
+    $location_scenes = [];
+    foreach ($scenes as $scene) {
+      if ($location_id = $scene->get('source_id')->target_id) {
+        $location_scenes[$location_id][] = $scene;
+      }
+    }
+    $location_storage = $this->entityTypeManager->getStorage('ai_storyboard_location');
+    $locations = $location_storage->loadMultiple(array_keys($location_scenes));
+    foreach ($locations as $location) {
+      $card_key = 'location_' . $location->id();
+      $location_name = $location->label();
       $form['location_cards']['grid'][$card_key] = [
         '#type' => 'details',
-        '#title' => $this->t('@location · Scene @number', [
-          '@location' => $location_name,
-          '@number' => $scene->get('scene_number')->value,
-        ]),
+        '#title' => $location_name,
         '#attributes' => ['class' => ['ai-storyboard-character-card', 'ai-storyboard-location-card']],
         'location' => ['#type' => 'item', '#title' => $this->t('Location'), '#plain_text' => $location_name],
-        'bible' => ['#type' => 'item', '#title' => $this->t('Location Bible'), '#plain_text' => (string) ($scene->get('overrides')->value ?: $scene->get('bible_snapshot')->value)],
+        'bible' => ['#type' => 'item', '#title' => $this->t('Location Bible'), '#plain_text' => (string) $location->get('bible')->value],
       ];
-      $global_location = $scene->get('source_id')->entity;
-      if ($global_location) {
-        $form['location_cards']['grid'][$card_key]['edit_location'] = $global_location->toLink($this->t('Edit global Location'), 'edit-form')->toRenderable();
-      }
-      $image = $scene->get('location_card_image')->entity;
+      $form['location_cards']['grid'][$card_key]['edit_location'] = $location->toLink($this->t('Edit shared Location'), 'edit-form')->toRenderable();
+      $image = $location->get('location_card_image')->entity;
       if ($image) {
         $form['location_cards']['grid'][$card_key]['image'] = [
           '#theme' => 'image',
@@ -828,10 +843,14 @@ final class StoryboardForm extends FormBase {
           '#plain_text' => $this->t('Location image not generated yet. Use Generate Location Cards to create it.'),
         ];
       }
-      $form['location_cards']['grid'][$card_key]['edit_scene'] = $scene->toLink($this->t('Edit scene'))->toRenderable();
+      $form['location_cards']['grid'][$card_key]['used_by'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Used by Scenes'),
+        '#markup' => implode(', ', array_map(static fn($scene) => $scene->toLink()->toString(), $location_scenes[$location->id()] ?? [])),
+      ];
     }
-    if (!$sceneIds) {
-      $form['location_cards']['grid']['empty'] = ['#plain_text' => $this->t('No Locations yet. Save the shot breakdown, then generate Location Cards.')];
+    if (!$locations) {
+      $form['location_cards']['grid']['empty'] = ['#plain_text' => $this->t('No shared Locations are linked to these Scenes yet. Edit a Scene to select a reusable Location, then generate Location Cards.')];
     }
     $form['scene_cards'] = ['#type' => 'details', '#title' => $this->t('Scene Cards'), '#open' => TRUE, '#weight' => 18];
     $form['scene_cards']['grid'] = [

@@ -62,6 +62,33 @@ function ai_storyboard_update_10020(): string {
   return 'Added sample images to Scene Cards.';
 }
 
+/** Adds generated Location Card images to reusable shared Locations. */
+function ai_storyboard_update_10021(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard_location');
+  $field = \Drupal\ai_storyboard\Entity\NarrativeEntity::baseFieldDefinitions($type)['location_card_image'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+    'location_card_image',
+    'ai_storyboard_location',
+    'ai_storyboard_location',
+    $field,
+  );
+
+  // Carry forward any images generated before Location Cards were moved from
+  // individual Scenes onto their reusable shared Location entities.
+  $locations = \Drupal::entityTypeManager()->getStorage('ai_storyboard_location');
+  $scenes = \Drupal::entityTypeManager()->getStorage('ai_storyboard_scene')->loadMultiple();
+  foreach ($scenes as $scene) {
+    if (!$scene->get('location_card_image')->target_id || !$scene->get('source_id')->target_id) {
+      continue;
+    }
+    $location = $locations->load($scene->get('source_id')->target_id);
+    if ($location && !$location->get('location_card_image')->target_id) {
+      $location->set('location_card_image', $scene->get('location_card_image')->target_id)->save();
+    }
+  }
+  return 'Added generated Location Card images to shared Locations and migrated existing images.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;

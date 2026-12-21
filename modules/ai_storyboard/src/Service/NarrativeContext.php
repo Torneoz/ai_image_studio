@@ -124,7 +124,8 @@ final class NarrativeContext {
    */
   public function references(object $shot): array {
     $entities = $this->cast($shot);
-    if ($scene = $this->scene($shot)) {
+    $scene = $this->scene($shot);
+    if ($scene) {
       array_unshift($entities, $scene);
     }
     $files = [];
@@ -132,12 +133,15 @@ final class NarrativeContext {
       foreach ($entity->get('reference_snapshot')->referencedEntities() as $file) {
         $files[$file->id()] = $file;
       }
-      if ($entity->hasField('location_card_image') && ($file = $entity->get('location_card_image')->entity)) {
+      if ($entity->getEntityTypeId() === 'ai_storyboard_location' && ($file = $entity->get('location_card_image')->entity)) {
         $files[$file->id()] = $file;
       }
       if ($entity->hasField('scene_card_image') && ($file = $entity->get('scene_card_image')->entity)) {
         $files[$file->id()] = $file;
       }
+    }
+    if ($scene && ($location = $scene->get('source_id')->entity) && ($file = $location->get('location_card_image')->entity)) {
+      $files[$file->id()] = $file;
     }
     return array_values($files);
   }
