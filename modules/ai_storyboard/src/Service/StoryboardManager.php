@@ -9,7 +9,7 @@ use Drupal\ai_image_studio\Service\SessionMachineName;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 
 /**
- * Persists shot breakdowns and delegates frame generation to Image Studio. */
+ * Persists shot breakdowns and delegates keyframe generation to Image Studio. */
 final class StoryboardManager {
 
   public function __construct(
@@ -69,7 +69,7 @@ final class StoryboardManager {
     // Keep character identity near the front so budget compaction cannot drop
     // the canonical bible before the shot-specific visual direction.
     $prompt = StoryboardPromptBudget::fit([
-      'Create one production storyboard frame. No text, lettering, borders, split panels, or captions.',
+      'Create one production storyboard keyframe. No text, lettering, borders, split panels, or captions.',
       'CHARACTER BIBLE — use these canonical identities for every character shown. Preserve their appearance, age, clothing, colors, accessories, and distinguishing traits. Do not invent or alter character designs: ' . $storyboard->get('character_bible')->value,
       'VISUAL STYLE: ' . $storyboard->get('visual_style')->value,
       'ASPECT RATIO: ' . $storyboard->get('aspect_ratio')->value,
@@ -102,7 +102,7 @@ final class StoryboardManager {
     return $turn;
   }
 
-  /** Generates a representative sample frame for one scene card. */
+  /** Generates a representative sample image for one Scene Card. */
   public function generateSceneCard(object $storyboard, object $scene): object {
     $shot_storage = $this->entityTypeManager->getStorage('ai_storyboard_shot');
     $shot_ids = $shot_storage->getQuery()->accessCheck(FALSE)

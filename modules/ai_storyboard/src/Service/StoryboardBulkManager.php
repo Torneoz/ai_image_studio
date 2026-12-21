@@ -41,7 +41,7 @@ final class StoryboardBulkManager {
         'uuid' => (new UuidGenerator())->generate(),
         'uid' => $uid,
         'session_id' => $session_id ? (int) $session_id : NULL,
-        'prompt_template' => 'Storyboard frames: ' . $storyboard->label(),
+        'prompt_template' => 'Storyboard keyframes: ' . $storyboard->label(),
         'configuration' => $configuration,
         'status' => 'active',
         'created' => $now,
@@ -88,7 +88,7 @@ final class StoryboardBulkManager {
   public function enqueueVideoSequences(object $storyboard, int $uid, array $settings, ?int $shot_id = NULL): int {
     $session = $storyboard->get('studio_session_id')->entity;
     if (!$session) {
-      throw new \LogicException('Generate storyboard frames before creating video sequences.');
+      throw new \LogicException('Generate storyboard keyframes before creating video sequences.');
     }
     $session = $this->storyboardManager->prepareSession($storyboard);
     $storage = $this->entityTypeManager->getStorage('ai_storyboard_shot');
@@ -113,8 +113,8 @@ final class StoryboardBulkManager {
     $mode = (string) ($settings['mode'] ?? 'animate');
     if ($keyframes === [] || ($mode === 'bridge' && count($keyframes) < 2)) {
       throw new \LogicException($mode === 'bridge'
-        ? 'Generate at least two storyboard frames before bridging keyframes.'
-        : 'Generate at least one storyboard frame before creating video sequences.');
+        ? 'Generate at least two storyboard keyframes before bridging keyframes.'
+        : 'Generate at least one storyboard keyframe before creating video sequences.');
     }
 
     if ($shot_id !== NULL) {
@@ -139,7 +139,7 @@ final class StoryboardBulkManager {
       }
     }
     if (!$eligible) {
-      throw new \LogicException('No eligible keyframe pairs within the same scene. Generate another frame in this scene, or use animate mode.');
+      throw new \LogicException('No eligible keyframe pairs within the same scene. Generate another keyframe in this scene, or use animate mode.');
     }
     $now = $this->time->getRequestTime();
     $job_id = (int) $this->database->insert('ai_image_studio_vbo_job')

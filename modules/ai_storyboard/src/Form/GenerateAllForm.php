@@ -44,7 +44,7 @@ final class GenerateAllForm extends ConfirmFormBase {
   /**
    * {@inheritdoc} */
   public function getQuestion(): string {
-    return (string) $this->t('Generate every frame in “@title”?', [
+    return (string) $this->t('Generate every keyframe in “@title”?', [
       '@title' => $this->storyboard->label(),
     ]);
   }
@@ -52,13 +52,13 @@ final class GenerateAllForm extends ConfirmFormBase {
   /**
    * {@inheritdoc} */
   public function getDescription(): string {
-    return (string) $this->t('Choose whether to skip shots that already have a generated frame. Each queued shot makes a provider request and may incur charges.');
+    return (string) $this->t('Choose whether to skip shots that already have a generated keyframe. Each queued shot makes a provider request and may incur charges.');
   }
 
   /**
    * {@inheritdoc} */
   public function getConfirmText(): string {
-    return (string) $this->t('Generate all frames');
+    return (string) $this->t('Generate all keyframes');
   }
 
   /**
@@ -75,20 +75,20 @@ final class GenerateAllForm extends ConfirmFormBase {
     $this->storyboard = $ai_storyboard;
     $form['skip_existing_frames'] = [
       '#type' => 'checkbox',
-      '#title' => $this->t('Skip shots that already have a generated frame'),
+      '#title' => $this->t('Skip shots that already have a generated keyframe'),
       '#default_value' => 1,
       '#description' => $this->t('Clear this option to regenerate every shot. Previous images remain in the linked Image Studio session history.'),
     ];
     $models = $this->imageGenerator->getModelOptions('text_to_image');
     $form['image_model'] = [
       '#type' => 'select',
-      '#title' => $this->t('Frame generation model'),
+      '#title' => $this->t('Keyframe generation model'),
       '#options' => $models,
       '#default_value' => isset($models[$ai_storyboard->get('image_model')->value])
         ? $ai_storyboard->get('image_model')->value
         : (string) array_key_first($models),
       '#required' => TRUE,
-      '#description' => $this->t('Regenerated frames use this model, even when it differs from the model used for earlier frames.'),
+      '#description' => $this->t('Regenerated keyframes use this model, even when it differs from the model used for earlier keyframes.'),
     ];
     $form['badges'] = BadgePolicy::requestControls($this->config('ai_image_studio.settings')->getRawData());
     return parent::buildForm($form, $form_state);
@@ -100,7 +100,7 @@ final class GenerateAllForm extends ConfirmFormBase {
     $model = (string) $form_state->getValue('image_model');
     $available_models = $this->imageGenerator->getModelOptions('text_to_image');
     if (!isset($available_models[$model])) {
-      $this->messenger()->addError($this->t('Select an available frame generation model.'));
+        $this->messenger()->addError($this->t('Select an available keyframe generation model.'));
       return;
     }
     $this->storyboard->set('image_model', $model)->save();
@@ -110,7 +110,7 @@ final class GenerateAllForm extends ConfirmFormBase {
       (array) $form_state->getValue('badges'),
       (bool) $form_state->getValue('skip_existing_frames'),
     );
-    $this->messenger()->addStatus($this->t('Eligible storyboard frames have been queued. Shots with existing frames were skipped according to your selection.'));
+    $this->messenger()->addStatus($this->t('Eligible storyboard keyframes have been queued. Shots with existing keyframes were skipped according to your selection.'));
     $form_state->setRedirect('ai_image_studio_vbo.job', ['job_id' => $job_id]);
   }
 

@@ -55,7 +55,7 @@ final class NarrativeForm extends ContentEntityForm {
       $form['guidance'] = [
         '#type' => 'item',
         '#weight' => -20,
-        '#markup' => $this->t('Each save creates a library version. Existing projects keep their pinned bible, voice and reference images until explicitly refreshed. Reference images are supplied to frame generation for models supporting multi-image input; other models use the bible text.'),
+        '#markup' => $this->t('Each save creates a library version. Existing projects keep their pinned bible, voice and reference images until explicitly refreshed. Reference images are supplied to keyframe generation for models supporting multi-image input; other models use the bible text.'),
       ];
     }
     if ($this->entity->hasField('source_id')) {

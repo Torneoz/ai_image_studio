@@ -72,7 +72,7 @@ final class StoryboardController extends ControllerBase {
     )->toRenderable();
     $jobs['#attributes']['class'] = ['button'];
     return [
-      'intro' => ['#markup' => '<p>' . $this->t('Turn a script into editable, production-aware shots, then generate continuity-guided frames through AI Image Studio.') . '</p>'],
+      'intro' => ['#markup' => '<p>' . $this->t('Turn a script into editable, production-aware shots, then generate continuity-guided keyframes through AI Image Studio.') . '</p>'],
       'table' => [
         '#type' => 'table',
         '#header' => [

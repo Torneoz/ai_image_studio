@@ -13,4 +13,4 @@ administer ai storyboard:
 
 run ai storyboard bulk generation:
   title: 'Run AI Storyboard bulk generation'
-  description: 'Queue storyboard frame and video-sequence generation.'
+  description: 'Queue storyboard keyframe and video-sequence generation.'

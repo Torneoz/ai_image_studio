@@ -14,7 +14,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Confirms billable generation of one storyboard frame. */
+ * Confirms billable generation of one storyboard keyframe. */
 final class GenerateShotForm extends ConfirmFormBase {
 
   private object $storyboard;
@@ -45,21 +45,21 @@ final class GenerateShotForm extends ConfirmFormBase {
    *
    */
   public function getQuestion(): string {
-    return (string) $this->t('Generate a frame for “@shot”?', ['@shot' => $this->shot->label()]);
+    return (string) $this->t('Generate a keyframe for “@shot”?', ['@shot' => $this->shot->label()]);
   }
 
   /**
    *
    */
   public function getDescription(): string {
-    return (string) $this->t('This sends the shot prompt and continuity bible to the selected image provider and may incur provider charges. Regeneration keeps the earlier Image Studio turn in its history.');
+    return (string) $this->t('This sends the shot prompt and continuity bible to the selected image provider and may incur provider charges. Regenerating a keyframe keeps the earlier Image Studio turn in its history.');
   }
 
   /**
    *
    */
   public function getConfirmText(): string {
-    return (string) $this->t('Generate frame');
+    return (string) $this->t('Generate keyframe');
   }
 
   /**
@@ -80,13 +80,13 @@ final class GenerateShotForm extends ConfirmFormBase {
     $models = $this->imageGenerator->getModelOptions('text_to_image');
     $form['image_model'] = [
       '#type' => 'select',
-      '#title' => $this->t('Frame generation model'),
+      '#title' => $this->t('Keyframe generation model'),
       '#options' => $models,
       '#default_value' => isset($models[$ai_storyboard->get('image_model')->value])
         ? $ai_storyboard->get('image_model')->value
         : (string) array_key_first($models),
       '#required' => TRUE,
-      '#description' => $this->t('This generation uses the selected model, even if earlier frames used a different model.'),
+      '#description' => $this->t('This generation uses the selected model, even if earlier keyframes used a different model.'),
     ];
     $form['badges'] = BadgePolicy::requestControls($this->config('ai_image_studio.settings')->getRawData());
     return parent::buildForm($form, $form_state);
@@ -99,19 +99,19 @@ final class GenerateShotForm extends ConfirmFormBase {
       $model = (string) $form_state->getValue('image_model');
       $available_models = $this->imageGenerator->getModelOptions('text_to_image');
       if (!isset($available_models[$model])) {
-        throw new \InvalidArgumentException('Select an available frame generation model.');
+        throw new \InvalidArgumentException('Select an available keyframe generation model.');
       }
       $this->storyboard->set('image_model', $model)->save();
       $turn = $this->manager->generateShot($this->storyboard, $this->shot, (array) $form_state->getValue('badges'));
       if ($turn->get('status')->value === 'completed') {
-        $this->messenger()->addStatus($this->t('The storyboard frame has been generated.'));
+        $this->messenger()->addStatus($this->t('The storyboard keyframe has been generated.'));
       }
       else {
         $this->messenger()->addWarning($this->t('Generation finished with status: @status.', ['@status' => $turn->get('status')->value]));
       }
     }
     catch (\Throwable $e) {
-      $this->messenger()->addError($this->t('Frame generation failed: @message', ['@message' => $e->getMessage()]));
+      $this->messenger()->addError($this->t('Keyframe generation failed: @message', ['@message' => $e->getMessage()]));
     }
     $form_state->setRedirectUrl($this->getCancelUrl());
   }

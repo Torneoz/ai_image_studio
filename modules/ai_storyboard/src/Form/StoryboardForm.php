@@ -126,7 +126,7 @@ final class StoryboardForm extends FormBase {
       '#title' => $this->t('Global project prompt'),
       '#rows' => 5,
       '#default_value' => $ai_storyboard?->get('after_prompt')->value,
-      '#description' => $this->t('Project-wide guidance for every frame and video prompt. Specify original visual designs, copyright boundaries, exclusions, tone and other production constraints. This is guidance, not a legal guarantee.'),
+      '#description' => $this->t('Project-wide guidance for every keyframe and video prompt. Specify original visual designs, copyright boundaries, exclusions, tone and other production constraints. This is guidance, not a legal guarantee.'),
     ];
     $form['project']['aspect_ratio'] = ['#type' => 'select', '#title' => $this->t('Aspect ratio'), '#options' => ['16:9' => '16:9 landscape', '9:16' => '9:16 portrait', '1:1' => '1:1 square', '4:3' => '4:3 classic', '2.39:1' => '2.39:1 anamorphic'], '#default_value' => $ai_storyboard?->get('aspect_ratio')->value ?? '16:9'];
     $form['project']['skip_moderation'] = ['#type' => 'checkbox', '#title' => $this->t('Skip provider moderation pre-check'), '#default_value' => (bool) $ai_storyboard?->get('skip_moderation')->value, '#description' => $this->t('Applies where the OpenAI provider supports skipping its local pre-check. Provider-side safeguards remain active.')];
@@ -139,13 +139,13 @@ final class StoryboardForm extends FormBase {
       '#description' => $this->t('Maximum characters for this project’s assembled image and video prompts, including retries. No automatic provider or 4K override is applied. Providers can still reject prompts beyond their own limits. Save changes before generating.'),
     ];
     $form['project']['chat_model'] = ['#type' => 'select', '#title' => $this->t('Script breakdown model'), '#options' => $chat_options, '#required' => TRUE, '#default_value' => $ai_storyboard?->get('chat_model')->value ?: (string) array_key_first($chat_options)];
-    $form['project']['image_model'] = ['#type' => 'select', '#title' => $this->t('Frame generation model'), '#options' => $image_options, '#required' => TRUE, '#default_value' => $ai_storyboard?->get('image_model')->value ?: (string) array_key_first($image_options)];
+    $form['project']['image_model'] = ['#type' => 'select', '#title' => $this->t('Keyframe generation model'), '#options' => $image_options, '#required' => TRUE, '#default_value' => $ai_storyboard?->get('image_model')->value ?: (string) array_key_first($image_options)];
     $form['project']['status'] = ['#type' => 'select', '#title' => $this->t('Status'), '#options' => ['draft' => $this->t('Draft'), 'in_review' => $this->t('In review'), 'approved' => $this->t('Approved')], '#default_value' => $ai_storyboard?->get('status')->value ?? 'draft'];
     $form['prompt_bibles'] = [
       '#type' => 'details',
       '#title' => $this->t('Continuity Prompts'),
       '#open' => FALSE,
-      '#description' => $this->t('These reusable directions are sent with every frame prompt. The script breakdown can expand them; edit and save them at any time.'),
+      '#description' => $this->t('These reusable directions are sent with every keyframe prompt. The script breakdown can expand them; edit and save them at any time.'),
     ];
     $form['prompt_bibles']['continuity_bible'] = [
       '#type' => 'textarea',
@@ -191,7 +191,7 @@ final class StoryboardForm extends FormBase {
           '#attributes' => ['id' => 'ai-storyboard-project-actions-title'],
         ],
         'description' => [
-          '#markup' => '<p>' . $this->t('Generate frames, rebuild the shot plan, or export the current storyboard.') . '</p>',
+          '#markup' => '<p>' . $this->t('Generate keyframes, rebuild the shot plan, or export the current storyboard.') . '</p>',
         ],
         'buttons' => [
           '#type' => 'actions',
@@ -200,7 +200,7 @@ final class StoryboardForm extends FormBase {
       ];
       $form['storyboard_actions']['buttons']['generate_all'] = [
         '#type' => 'link',
-        '#title' => $this->t('Generate all frames'),
+        '#title' => $this->t('Generate all keyframes'),
         '#url' => Url::fromRoute('ai_storyboard.generate_all', [
           'ai_storyboard' => $ai_storyboard->id(),
         ]),
@@ -834,10 +834,10 @@ final class StoryboardForm extends FormBase {
       $poster = $video_turn?->get('source_file_id')->entity ?? $image;
       $frame = $image
         ? ['#theme' => 'image', '#uri' => $this->fileUrlGenerator->generateAbsoluteString($image->getFileUri()), '#alt' => $shot->label()]
-        : ['#markup' => '<div class="ai-storyboard-shot__placeholder">' . $this->t('Frame not generated') . '</div>'];
+        : ['#markup' => '<div class="ai-storyboard-shot__placeholder">' . $this->t('Keyframe not generated') . '</div>'];
       $edit_link = Link::fromTextAndUrl($this->t('Edit shot'), Url::fromRoute('entity.ai_storyboard_shot.edit_form', ['ai_storyboard' => $board->id(), 'ai_storyboard_shot' => $shot->id()]))->toRenderable();
       $edit_link['#attributes']['class'] = ['button', 'button--small'];
-      $generate_link = Link::fromTextAndUrl($image ? $this->t('Regenerate frame') : $this->t('Generate frame'), Url::fromRoute('ai_storyboard.generate_shot', ['ai_storyboard' => $board->id(), 'ai_storyboard_shot' => $shot->id()]))->toRenderable();
+      $generate_link = Link::fromTextAndUrl($image ? $this->t('Regenerate keyframe') : $this->t('Generate keyframe'), Url::fromRoute('ai_storyboard.generate_shot', ['ai_storyboard' => $board->id(), 'ai_storyboard_shot' => $shot->id()]))->toRenderable();
       $generate_link['#attributes']['class'] = ['button', 'button--primary', 'button--small'];
       $form['workspace']['shot_' . $shot->id()] = [
         '#type' => 'container',

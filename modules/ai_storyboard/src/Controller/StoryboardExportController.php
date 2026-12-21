@@ -87,12 +87,12 @@ final class StoryboardExportController extends ControllerBase {
   }
 
   /**
-   * Downloads generated frames and shot metadata as a ZIP archive.
+   * Downloads generated keyframes and shot metadata as a ZIP archive.
    */
   public function downloadImages(object $ai_storyboard): BinaryFileResponse {
     $frames = $this->frames($ai_storyboard);
     if ($frames === []) {
-      throw new NotFoundHttpException('This storyboard has no generated frames.');
+      throw new NotFoundHttpException('This storyboard has no generated keyframes.');
     }
 
     $temporary_path = tempnam($this->fileSystem->getTempDirectory(), 'ai-storyboard-');
@@ -197,7 +197,7 @@ final class StoryboardExportController extends ControllerBase {
           unset($frame);
         }
         if (!$frames) {
-          throw new \RuntimeException('Generate a storyboard frame or video first.');
+          throw new \RuntimeException('Generate a storyboard keyframe or video first.');
         }
         if (!mkdir($dir, 0700)) {
           throw new \RuntimeException('Cannot create render directory.');

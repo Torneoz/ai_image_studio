@@ -19,7 +19,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * Generates a frame for one shot in a storyboard bulk job. */
 #[QueueWorker(
   id: 'ai_storyboard_frame_generation',
-  title: new TranslatableMarkup('AI Storyboard frame generation'),
+  title: new TranslatableMarkup('AI Storyboard keyframe generation'),
   cron: ['time' => 60],
 )]
 final class StoryboardFrameQueueWorker extends QueueWorkerBase implements ContainerFactoryPluginInterface {
@@ -79,7 +79,7 @@ final class StoryboardFrameQueueWorker extends QueueWorkerBase implements Contai
       $configuration = json_decode((string) $configuration, TRUE) ?: [];
       $turn = $this->storyboardManager->generateShot($storyboard, $shot, (array) ($configuration['badge_settings'] ?? []));
       if ($turn->get('status')->value !== 'completed') {
-        throw new \RuntimeException((string) ($turn->get('error_message')->value ?: 'Frame generation did not complete.'));
+        throw new \RuntimeException((string) ($turn->get('error_message')->value ?: 'Keyframe generation did not complete.'));
       }
       $this->database->update('ai_image_studio_vbo_item')->fields([
         'turn_id' => (int) $turn->id(),

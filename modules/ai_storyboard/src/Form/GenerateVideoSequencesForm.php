@@ -79,7 +79,7 @@ final class GenerateVideoSequencesForm extends FormBase {
         'bridge' => $this->t('Bridge consecutive keyframes'),
       ],
       '#default_value' => $mode,
-      '#description' => $this->t('Bridge mode supplies the current and following frames as references and therefore creates one fewer clip.'),
+      '#description' => $this->t('Bridge mode supplies the current and following keyframes as references and therefore creates one fewer clip.'),
     ];
     $form['model'] = [
       '#type' => 'select',
