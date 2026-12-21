@@ -173,6 +173,24 @@
   color: var(--gin-color-text-light, var(--color-text-neutral-medium, #55565b));
 }
 
+.ai-storyboard-shot__render-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .6rem;
+  list-style: none;
+  margin: .75rem 0;
+  padding: 0;
+}
+
+.ai-storyboard-shot__render-feedback li {
+  border: 1px solid var(--gin-border-color-layer2, #919297);
+  border-radius: .4rem;
+  color: var(--gin-color-text, CanvasText);
+  font-size: .8rem;
+  line-height: 1.4;
+  padding: .35rem .55rem;
+}
+
 .ai-storyboard-shot__actions {
   display: flex;
   flex-wrap: wrap;

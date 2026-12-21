@@ -832,6 +832,51 @@ final class StoryboardForm extends FormBase {
       $video_turn = $shot->get('video_turn_id')->entity;
       $video = $video_turn?->get('video')->entity;
       $poster = $video_turn?->get('source_file_id')->entity ?? $image;
+      $render_feedback = [];
+      if ($turn) {
+        $provider_metadata = (array) ($turn->get('provider_metadata')->first()?->getValue() ?? []);
+        $settings = (array) ($turn->get('generation_settings')->first()?->getValue() ?? []);
+        $cost_source = (string) $turn->get('cost_source')->value;
+        $cost_label = match ($cost_source) {
+          'reported' => $this->t('Provider-reported'),
+          'estimated' => $this->t('Estimated'),
+          default => $this->t('Unavailable'),
+        };
+        $cost_value = $turn->get('estimated_cost')->isEmpty()
+          ? $this->t('Cost unavailable')
+          : $this->t('@source · $@cost USD', [
+            '@source' => $cost_label,
+            '@cost' => number_format((float) $turn->get('estimated_cost')->value, 6, '.', ''),
+          ]);
+        $model = (string) ($provider_metadata['actual_model'] ?? '') ?: (string) $turn->get('model_id')->value;
+        $render_values = [
+          $this->t('Provider: @provider', ['@provider' => (string) $turn->get('provider_id')->value]),
+          $this->t('Model: @model', ['@model' => $model]),
+          $this->t('Cost: @cost', ['@cost' => $cost_value]),
+        ];
+        $prompt = trim((string) $turn->get('prompt')->value);
+        $prompt_summary = mb_substr($prompt, 0, 320);
+        if (mb_strlen($prompt) > 320) {
+          $prompt_summary .= '…';
+        }
+        $duration_ms = (int) $turn->get('duration_ms')->value;
+        if ($duration_ms > 0) {
+          $render_values[] = $this->t('Render time: @seconds s', ['@seconds' => number_format($duration_ms / 1000, 1)]);
+        }
+        $render_values[] = $this->t('Output: @ratio · @resolution · @format', [
+          '@ratio' => (string) ($settings['aspect_ratio'] ?? 'auto'),
+          '@resolution' => strtoupper((string) ($settings['resolution'] ?? '1k')),
+          '@format' => strtoupper((string) ($settings['file_type'] ?? 'png')),
+        ]);
+        if (!empty($provider_metadata['request_id'])) {
+          $render_values[] = $this->t('Request: @id', ['@id' => (string) $provider_metadata['request_id']]);
+        }
+        $render_feedback = [
+          '#theme' => 'item_list',
+          '#items' => $render_values,
+          '#attributes' => ['class' => ['ai-storyboard-shot__render-feedback']],
+        ];
+      }
       $frame = $image
         ? ['#theme' => 'image', '#uri' => $this->fileUrlGenerator->generateAbsoluteString($image->getFileUri()), '#alt' => $shot->label()]
         : ['#markup' => '<div class="ai-storyboard-shot__placeholder">' . $this->t('Keyframe not generated') . '</div>'];
@@ -848,6 +893,13 @@ final class StoryboardForm extends FormBase {
           '#attributes' => ['class' => ['ai-storyboard-shot__body']],
           'heading' => ['#markup' => '<h3>' . $this->t('Scene @scene · Shot @shot — @title', ['@scene' => $shot->get('scene_number')->value, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]) . '</h3>'],
           'technical' => ['#markup' => '<p class="ai-storyboard-shot__technical">' . implode(' · ', array_filter([$shot->get('shot_size')->value, $shot->get('camera_angle')->value, $shot->get('camera_move')->value, $shot->get('lens')->value, $shot->get('duration')->value . 's'])) . '</p>'],
+          'render_feedback' => $render_feedback,
+          'render_prompt' => $prompt_summary !== '' ? [
+            '#type' => 'details',
+            '#title' => $this->t('Prompt used for this render'),
+            '#attributes' => ['class' => ['ai-storyboard-shot__render-prompt']],
+            'text' => ['#plain_text' => $prompt_summary],
+          ] : [],
           'review_media' => [
             '#type' => 'html_tag',
             '#tag' => 'p',

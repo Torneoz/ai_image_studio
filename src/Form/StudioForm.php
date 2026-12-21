@@ -1790,6 +1790,19 @@ final class StudioForm extends FormBase {
       ),
       'duration' => $this->feedbackItem($this->t('Processing'), (string) $duration),
     ];
+    $cost_source = (string) $turn->get('cost_source')->value;
+    $cost_label = match ($cost_source) {
+      'reported' => $this->t('Provider-reported'),
+      'estimated' => $this->t('Estimated'),
+      default => $this->t('Unavailable'),
+    };
+    $cost_value = $turn->get('estimated_cost')->isEmpty()
+      ? (string) $this->t('Cost unavailable')
+      : (string) $this->t('@source · $@cost USD', [
+        '@source' => $cost_label,
+        '@cost' => number_format((float) $turn->get('estimated_cost')->value, 6, '.', ''),
+      ]);
+    $feedback['cost'] = $this->feedbackItem($this->t('Provider cost'), $cost_value);
     if (isset($provider_metadata['respect_moderation'])) {
       $feedback['moderation'] = $this->feedbackItem(
         $this->t('Moderation'),
