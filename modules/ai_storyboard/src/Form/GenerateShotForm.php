@@ -113,9 +113,7 @@ final class GenerateShotForm extends FormBase {
       }
       $this->storyboard->set('image_model', $model)->save();
       $turn = $this->manager->generateShot($this->storyboard, $this->shot, (array) $form_state->getValue('badges'));
-      $form_state->set('render_turn_id', (int) $turn->id());
-      $form_state->set('render_success', $turn->get('status')->value === 'completed');
-      $form_state->set('render_status', (string) $turn->get('status')->value);
+      $this->storeTurnResult($form_state, $turn);
     }
     catch (\Throwable $e) {
       $form_state->set('render_error', $e->getMessage());
@@ -129,6 +127,17 @@ final class GenerateShotForm extends FormBase {
    */
   public function ajaxGenerate(array &$form, FormStateInterface $form_state): AjaxResponse {
     return (new AjaxResponse())->addCommand(new ReplaceCommand('#ai-storyboard-generate-shot', $form));
+  }
+
+  /**
+   * Saves render feedback including the exact prompt and diagnostics.
+   */
+  private function storeTurnResult(FormStateInterface $form_state, object $turn): void {
+    $form_state->set('render_turn_id', (int) $turn->id());
+    $form_state->set('render_success', $turn->get('status')->value === 'completed');
+    $form_state->set('render_status', (string) $turn->get('status')->value);
+    $form_state->set('render_error', (string) $turn->get('error_message')->value);
+    $form_state->set('render_prompt', (string) $turn->get('prompt')->value);
   }
 
   /**
@@ -149,7 +158,32 @@ final class GenerateShotForm extends FormBase {
     ];
     if ($error !== '') {
       $result['title'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Keyframe generation failed')];
-      $result['error'] = ['#plain_text' => $error];
+      $turn = $turn_id > 0 ? \Drupal::entityTypeManager()->getStorage('ai_image_studio_turn')->load($turn_id) : NULL;
+      $diagnostics = (array) ($turn?->get('provider_metadata')->first()?->getValue() ?? []);
+      $error_items = [$this->t('Error: @message', ['@message' => $error])];
+      foreach ([
+        'exception_class' => $this->t('Exception type'),
+        'failure_type' => $this->t('Failure type'),
+        'http_status' => $this->t('HTTP status'),
+        'provider_code' => $this->t('Provider code'),
+        'provider_type' => $this->t('Provider error type'),
+        'provider_param' => $this->t('Provider parameter'),
+        'request_id' => $this->t('Provider request ID'),
+        'safety_categories' => $this->t('Safety categories'),
+      ] as $key => $label) {
+        if (isset($diagnostics[$key]) && is_scalar($diagnostics[$key]) && (string) $diagnostics[$key] !== '') {
+          $error_items[] = $this->t('@label: @value', ['@label' => $label, '@value' => (string) $diagnostics[$key]]);
+        }
+      }
+      $result['error_details'] = ['#theme' => 'item_list', '#items' => $error_items];
+      $prompt = (string) $form_state->get('render_prompt');
+      if ($prompt !== '') {
+        $result['prompt'] = [
+          '#type' => 'details',
+          '#title' => $this->t('Prompt used for the failed render'),
+          'text' => ['#plain_text' => $prompt],
+        ];
+      }
       return $result;
     }
     $turn = \Drupal::entityTypeManager()->getStorage('ai_image_studio_turn')->load($turn_id);
