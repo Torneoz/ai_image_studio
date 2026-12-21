@@ -73,6 +73,11 @@ $response = new Response(400, [], json_encode(['error' => ['message' => 'Prompt 
 $wrapped = new RuntimeException('xAI video API returned HTTP 400.', 0, new RequestException('Bad request', new Request('POST', 'https://api.x.ai/v1/videos/generations'), $response));
 $diagnostic = GenerationDiagnostics::fromException($wrapped);
 $check($diagnostic['http_status'] === 400 && $diagnostic['provider_code'] === 'invalid_prompt' && str_contains($diagnostic['message'], 'Prompt too long'), 'Wrapped provider validation details are recovered');
+$check(($diagnostic['failure_type'] ?? '') === 'request_validation', 'Prompt rejection is classified as request validation');
+$safety_diagnostic = GenerationDiagnostics::fromException(new RuntimeException('Your request was rejected by the safety system. Include request ID req_123abc.'));
+$check(($safety_diagnostic['failure_type'] ?? '') === 'safety_rejection' && empty($safety_diagnostic['safety_categories']), 'Generic safety rejections are identified without inventing a category');
+$quota_diagnostic = GenerationDiagnostics::fromException(new RuntimeException('The team has used all available credits or reached its monthly spending limit.'));
+$check(($quota_diagnostic['failure_type'] ?? '') === 'account_quota', 'Provider account-credit rejections are classified');
 $check(!str_contains($diagnostic['message'], 'secretvalue') && !str_contains($diagnostic['message'], 'example.com'), 'Credentials and signed URLs are redacted');
 $check($response->getBody()->tell() === 0, 'Diagnostic extraction preserves response stream position');
 $turn->set('status', 'failed')->set('error_message', $diagnostic['message'])->set('provider_metadata', $diagnostic);

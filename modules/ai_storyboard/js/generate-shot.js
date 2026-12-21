@@ -35,6 +35,12 @@
       box.appendChild(image);
     }
     if (data.status !== 'completed') {
+      if (data.failure_reason) {
+        const explanation = document.createElement('p');
+        explanation.className = 'ai-storyboard-render-reason';
+        explanation.textContent = `${Drupal.t('Why it was rejected')}: ${data.failure_reason}`;
+        box.appendChild(explanation);
+      }
       addTextList(box, [
         data.error ? `${Drupal.t('Error')}: ${data.error}` : Drupal.t('The render ended without a provider error message.'),
         data.exception_class ? `${Drupal.t('Exception type')}: ${data.exception_class}` : '',

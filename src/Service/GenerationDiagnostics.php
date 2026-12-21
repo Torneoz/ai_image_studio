@@ -29,14 +29,6 @@ final class GenerationDiagnostics {
   public static function fromException(\Throwable $exception): array {
     $diagnostic = ['exception_class' => get_class($exception), 'message' => self::sanitize($exception->getMessage())];
     $message = $diagnostic['message'];
-    if (preg_match('/safety|moderation|flagged/i', $message)) {
-      $diagnostic['failure_type'] = 'safety_rejection';
-      $diagnostic['message'] = 'Provider safety rejection: ' . $message;
-    }
-    elseif (preg_match('/cURL error 28|timed? out|timeout/i', $message)) {
-      $diagnostic['failure_type'] = 'timeout';
-      $diagnostic['message'] = (str_contains($message, 'asset download') ? 'Asset download timeout: ' : 'Provider request timeout: ') . $message;
-    }
     if (preg_match('/\bsafety_violations=\[([a-z_, ]+)\]/i', $message, $match)) {
       $diagnostic['safety_categories'] = $match[1];
     }
@@ -74,6 +66,31 @@ final class GenerationDiagnostics {
         }
       }
       break;
+    }
+    $message = $diagnostic['message'];
+    if (preg_match('/safety|moderation|content[_ -]?filter|policy violation|flagged/i', $message)) {
+      $diagnostic['failure_type'] = 'safety_rejection';
+      if (!str_starts_with($message, 'Provider safety rejection:')) {
+        $diagnostic['message'] = 'Provider safety rejection: ' . $message;
+      }
+    }
+    elseif (preg_match('/cURL error 28|timed? out|timeout/i', $message)) {
+      $diagnostic['failure_type'] = 'timeout';
+      if (!str_starts_with($message, 'Provider request timeout:') && !str_starts_with($message, 'Asset download timeout:')) {
+        $diagnostic['message'] = (str_contains($message, 'asset download') ? 'Asset download timeout: ' : 'Provider request timeout: ') . $message;
+      }
+    }
+    elseif (preg_match('/insufficient[_ ]quota|billing|credits|spending limit|quota exceeded|payment required/i', $message)) {
+      $diagnostic['failure_type'] = 'account_quota';
+    }
+    elseif (preg_match('/rate.?limit|too many requests|HTTP 429/i', $message)) {
+      $diagnostic['failure_type'] = 'rate_limit';
+    }
+    elseif (preg_match('/unauthorized|forbidden|invalid api key|authentication/i', $message)) {
+      $diagnostic['failure_type'] = 'authentication_or_access';
+    }
+    elseif (preg_match('/prompt.{0,30}(too long|exceed|limit)|context length|unsupported (?:model|parameter|resolution)|invalid request/i', $message)) {
+      $diagnostic['failure_type'] = 'request_validation';
     }
     $diagnostic['message'] = mb_substr($diagnostic['message'], 0, 4000);
     return $diagnostic;

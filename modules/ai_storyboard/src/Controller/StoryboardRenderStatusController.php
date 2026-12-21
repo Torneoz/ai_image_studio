@@ -58,6 +58,7 @@ final class StoryboardRenderStatusController extends ControllerBase {
       'exception_class' => $metadata['exception_class'] ?? NULL,
       'http_status' => $metadata['http_status'] ?? NULL,
       'failure_type' => $metadata['failure_type'] ?? NULL,
+      'failure_reason' => $this->failureReason((string) ($metadata['failure_type'] ?? ''), $metadata['safety_categories'] ?? NULL),
       'provider_code' => $metadata['provider_code'] ?? NULL,
       'provider_type' => $metadata['provider_type'] ?? NULL,
       'provider_param' => $metadata['provider_param'] ?? NULL,
@@ -66,6 +67,23 @@ final class StoryboardRenderStatusController extends ControllerBase {
       'resolution' => strtoupper((string) ($settings['resolution'] ?? '1k')),
       'format' => strtoupper((string) ($settings['file_type'] ?? 'png')),
     ]);
+  }
+
+  /**
+   * Explains the provider-reported failure class without guessing its trigger.
+   */
+  private function failureReason(string $type, mixed $categories): ?string {
+    return match ($type) {
+      'safety_rejection' => is_string($categories) && $categories !== ''
+        ? (string) $this->t('The provider rejected the request under its safety checks. Reported categories: @categories.', ['@categories' => $categories])
+        : (string) $this->t('The provider rejected the request under its safety checks but did not return a specific category. The exact trigger is not available in this response.'),
+      'account_quota' => (string) $this->t('The provider reports an account credit, quota, or spending-limit issue.'),
+      'rate_limit' => (string) $this->t('The provider rate limit was reached. Waiting before retrying may help.'),
+      'authentication_or_access' => (string) $this->t('The provider rejected the request because of authentication or model access.'),
+      'request_validation' => (string) $this->t('The provider rejected the prompt or one of the selected model settings.'),
+      'timeout' => (string) $this->t('The provider did not complete the request before the connection timed out.'),
+      default => NULL,
+    };
   }
 
 }
