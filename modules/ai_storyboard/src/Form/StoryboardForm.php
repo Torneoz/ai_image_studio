@@ -870,6 +870,7 @@ final class StoryboardForm extends FormBase {
       $globalLocation = $scene->get('source_id')->entity;
       $form['scene_cards']['grid'][$cardKey] = [
         '#type' => 'details',
+        '#open' => TRUE,
         '#title' => $this->t('Scene @number — @title', ['@number' => $scene->get('scene_number')->value, '@title' => $scene->label()]),
         '#attributes' => ['class' => ['ai-storyboard-character-card', 'ai-storyboard-scene-card']],
         'location' => ['#type' => 'item', '#title' => $this->t('Global Location'), '#plain_text' => (string) ($scene->get('source_label')->value ?: $this->t('No global Location pinned'))],
@@ -913,7 +914,7 @@ final class StoryboardForm extends FormBase {
     foreach ($castStorage->loadMultiple($castIds) as $card) {
       $bible = (string) ($card->get('overrides')->value ?: $card->get('bible_snapshot')->value);
       $form['character_cards']['grid']['card_' . $card->id()] = [
-        '#type' => 'details', '#title' => $card->label(),
+        '#type' => 'details', '#title' => $card->label(), '#open' => TRUE,
         '#attributes' => ['class' => ['ai-storyboard-character-card']],
         'bible' => ['#plain_text' => $bible],
         'voice' => ['#plain_text' => (string) $card->get('voice_snapshot')->value],
