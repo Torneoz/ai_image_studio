@@ -7,17 +7,22 @@ namespace Drupal\ai_storyboard\Form;
 use Drupal\ai_image_studio\Service\BadgePolicy;
 use Drupal\ai_image_studio\Service\ImageGenerator;
 use Drupal\ai_storyboard\Service\StoryboardManager;
-use Drupal\Core\Form\ConfirmFormBase;
+use Drupal\Core\Ajax\AjaxResponse;
+use Drupal\Core\Ajax\ReplaceCommand;
+use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
+use Drupal\file\FileInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Confirms billable generation of one storyboard keyframe. */
-final class GenerateShotForm extends ConfirmFormBase {
+ * Generates one storyboard keyframe and reports the render result.
+ */
+final class GenerateShotForm extends FormBase {
 
   private object $storyboard;
+
   private object $shot;
 
   public function __construct(
@@ -26,7 +31,8 @@ final class GenerateShotForm extends ConfirmFormBase {
   ) {}
 
   /**
-   * {@inheritdoc} */
+   * {@inheritdoc}
+   */
   public static function create(ContainerInterface $container): static {
     return new static(
       $container->get('ai_storyboard.manager'),
@@ -35,42 +41,15 @@ final class GenerateShotForm extends ConfirmFormBase {
   }
 
   /**
-   *
+   * {@inheritdoc}
    */
   public function getFormId(): string {
     return 'ai_storyboard_generate_shot_form';
   }
 
   /**
-   *
+   * {@inheritdoc}
    */
-  public function getQuestion(): string {
-    return (string) $this->t('Generate a keyframe for “@shot”?', ['@shot' => $this->shot->label()]);
-  }
-
-  /**
-   *
-   */
-  public function getDescription(): string {
-    return (string) $this->t('This sends the shot prompt and continuity bible to the selected image provider and may incur provider charges. Regenerating a keyframe keeps the earlier Image Studio turn in its history.');
-  }
-
-  /**
-   *
-   */
-  public function getConfirmText(): string {
-    return (string) $this->t('Generate keyframe');
-  }
-
-  /**
-   *
-   */
-  public function getCancelUrl(): Url {
-    return Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $this->storyboard->id()]);
-  }
-
-  /**
-   * {@inheritdoc} */
   public function buildForm(array $form, FormStateInterface $form_state, ?object $ai_storyboard = NULL, ?object $ai_storyboard_shot = NULL): array {
     if (!$ai_storyboard_shot || (int) $ai_storyboard_shot->get('storyboard_id')->target_id !== (int) $ai_storyboard?->id()) {
       throw new NotFoundHttpException();
@@ -78,6 +57,18 @@ final class GenerateShotForm extends ConfirmFormBase {
     $this->storyboard = $ai_storyboard;
     $this->shot = $ai_storyboard_shot;
     $models = $this->imageGenerator->getModelOptions('text_to_image');
+    $form['#prefix'] = '<div id="ai-storyboard-generate-shot">';
+    $form['#suffix'] = '</div>';
+    $form['question'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'h1',
+      '#value' => $this->t('Generate a keyframe for “@shot”', ['@shot' => $this->shot->label()]),
+    ];
+    $form['description'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#value' => $this->t('This sends the shot prompt and continuity bible to the selected image provider and may incur provider charges. Regenerating keeps the earlier Image Studio turn in its history.'),
+    ];
     $form['image_model'] = [
       '#type' => 'select',
       '#title' => $this->t('Keyframe generation model'),
@@ -86,14 +77,33 @@ final class GenerateShotForm extends ConfirmFormBase {
         ? $ai_storyboard->get('image_model')->value
         : (string) array_key_first($models),
       '#required' => TRUE,
-      '#description' => $this->t('This generation uses the selected model, even if earlier keyframes used a different model.'),
+      '#description' => $this->t('The selected model and render cost are shown after generation.'),
     ];
     $form['badges'] = BadgePolicy::requestControls($this->config('ai_image_studio.settings')->getRawData());
-    return parent::buildForm($form, $form_state);
+    $form['result'] = $this->buildResult($form_state);
+    $form['actions'] = ['#type' => 'actions'];
+    $form['actions']['generate'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Generate keyframe'),
+      '#button_type' => 'primary',
+      '#ajax' => [
+        'callback' => '::ajaxGenerate',
+        'wrapper' => 'ai-storyboard-generate-shot',
+        'progress' => ['type' => 'throbber', 'message' => $this->t('Generating keyframe…')],
+      ],
+    ];
+    $form['actions']['cancel'] = [
+      '#type' => 'link',
+      '#title' => $this->t('Cancel'),
+      '#url' => Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $this->storyboard->id()]),
+      '#attributes' => ['class' => ['button']],
+    ];
+    return $form;
   }
 
   /**
-   * {@inheritdoc} */
+   * Generates the selected keyframe.
+   */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     try {
       $model = (string) $form_state->getValue('image_model');
@@ -103,17 +113,81 @@ final class GenerateShotForm extends ConfirmFormBase {
       }
       $this->storyboard->set('image_model', $model)->save();
       $turn = $this->manager->generateShot($this->storyboard, $this->shot, (array) $form_state->getValue('badges'));
-      if ($turn->get('status')->value === 'completed') {
-        $this->messenger()->addStatus($this->t('The storyboard keyframe has been generated.'));
-      }
-      else {
-        $this->messenger()->addWarning($this->t('Generation finished with status: @status.', ['@status' => $turn->get('status')->value]));
-      }
+      $form_state->set('render_turn_id', (int) $turn->id());
+      $form_state->set('render_success', $turn->get('status')->value === 'completed');
+      $form_state->set('render_status', (string) $turn->get('status')->value);
     }
     catch (\Throwable $e) {
-      $this->messenger()->addError($this->t('Keyframe generation failed: @message', ['@message' => $e->getMessage()]));
+      $form_state->set('render_error', $e->getMessage());
+      $form_state->set('render_turn_id', NULL);
     }
-    $form_state->setRedirectUrl($this->getCancelUrl());
+    $form_state->setRebuild();
+  }
+
+  /**
+   * Replaces the generate form with updated result feedback.
+   */
+  public function ajaxGenerate(array &$form, FormStateInterface $form_state): AjaxResponse {
+    return (new AjaxResponse())->addCommand(new ReplaceCommand('#ai-storyboard-generate-shot', $form));
+  }
+
+  /**
+   * Builds a success or failure result box with render details.
+   */
+  private function buildResult(FormStateInterface $form_state): array {
+    $error = (string) $form_state->get('render_error');
+    $turn_id = (int) $form_state->get('render_turn_id');
+    if ($error === '' && $turn_id === 0) {
+      return ['#type' => 'container', '#attributes' => ['id' => 'ai-storyboard-generate-shot-result']];
+    }
+    $result = [
+      '#type' => 'container',
+      '#attributes' => [
+        'id' => 'ai-storyboard-generate-shot-result',
+        'class' => ['messages', $error !== '' || !$form_state->get('render_success') ? 'messages--error' : 'messages--status', 'ai-storyboard-generation-result'],
+      ],
+    ];
+    if ($error !== '') {
+      $result['title'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Keyframe generation failed')];
+      $result['error'] = ['#plain_text' => $error];
+      return $result;
+    }
+    $turn = \Drupal::entityTypeManager()->getStorage('ai_image_studio_turn')->load($turn_id);
+    $file = $turn?->get('image')->entity;
+    $success = (bool) $form_state->get('render_success');
+    $result['title'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $success ? $this->t('Keyframe generated') : $this->t('Keyframe generation @status', ['@status' => (string) $form_state->get('render_status')])];
+    if ($file instanceof FileInterface) {
+      $result['image'] = ['#theme' => 'image', '#uri' => $file->getFileUri(), '#alt' => $this->shot->label()];
+    }
+    if ($turn) {
+      $metadata = (array) ($turn->get('provider_metadata')->first()?->getValue() ?? []);
+      $settings = (array) ($turn->get('generation_settings')->first()?->getValue() ?? []);
+      $cost_source = (string) $turn->get('cost_source')->value;
+      $cost_label = match ($cost_source) {
+        'reported' => $this->t('Provider-reported'),
+        'estimated' => $this->t('Estimated'),
+        default => $this->t('Unavailable'),
+      };
+      $cost = $turn->get('estimated_cost')->isEmpty()
+        ? $this->t('Cost unavailable')
+        : $this->t('@source · $@cost USD', ['@source' => $cost_label, '@cost' => number_format((float) $turn->get('estimated_cost')->value, 6, '.', '')]);
+      $items = [
+        $this->t('Shot: @shot', ['@shot' => $this->shot->label()]),
+        $this->t('Provider: @provider', ['@provider' => (string) $turn->get('provider_id')->value]),
+        $this->t('Model: @model', ['@model' => (string) ($metadata['actual_model'] ?? $turn->get('model_id')->value)]),
+        $this->t('Cost: @cost', ['@cost' => $cost]),
+        $this->t('Output: @ratio · @resolution · @format', ['@ratio' => (string) ($settings['aspect_ratio'] ?? 'auto'), '@resolution' => strtoupper((string) ($settings['resolution'] ?? '1k')), '@format' => strtoupper((string) ($settings['file_type'] ?? 'png'))]),
+      ];
+      $duration_ms = (int) $turn->get('duration_ms')->value;
+      if ($duration_ms > 0) {
+        $items[] = $this->t('Render time: @seconds s', ['@seconds' => number_format($duration_ms / 1000, 1)]);
+      }
+      if (!empty($metadata['request_id'])) {
+        $items[] = $this->t('Provider request: @id', ['@id' => (string) $metadata['request_id']]);
+      }
+      $result['metadata'] = ['#theme' => 'item_list', '#items' => $items];
+    }
+    return $result;
   }
 
 }
