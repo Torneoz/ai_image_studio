@@ -59,6 +59,18 @@ final class NarrativeForm extends ContentEntityForm {
       ];
     }
     if ($this->entity->hasField('source_id')) {
+      if ($this->entity->getEntityTypeId() === 'ai_storyboard_scene') {
+        $form['source_id']['#title'] = $this->t('Global Location');
+        $form['source_id']['#description'] = $this->t('Choose a reusable Location. One Location may be used by many Scenes. Pin its version below, then use Scene location overrides for details unique to this Scene.');
+        $form['global_location_add'] = [
+          '#type' => 'link',
+          '#title' => $this->t('Create a global Location'),
+          '#url' => \Drupal\Core\Url::fromRoute('entity.ai_storyboard_location.add_form'),
+          '#attributes' => ['class' => ['button']],
+          '#weight' => 3,
+          '#access' => \Drupal::currentUser()->hasPermission('manage ai storyboard library') || \Drupal::currentUser()->hasPermission('administer ai storyboard'),
+        ];
+      }
       $form['library_version'] = [
         '#type' => 'item',
         '#title' => $this->t('Pinned library version'),
@@ -67,7 +79,9 @@ final class NarrativeForm extends ContentEntityForm {
       $form['refresh_library'] = [
         '#type' => 'checkbox',
         '#title' => $this->t('Refresh from the latest library version when saving'),
-        '#description' => $this->t('Updates the pinned bible, voice and reference images. Your project or scene overrides remain unchanged.'),
+        '#description' => $this->entity->getEntityTypeId() === 'ai_storyboard_scene'
+          ? $this->t('Adopts the selected global Location’s current bible and reference images. Scene conditions, action and location overrides remain unchanged.')
+          : $this->t('Updates the pinned bible, voice and reference images. Your project or scene overrides remain unchanged.'),
       ];
       $source = $this->entity->get('source_id')->entity;
       if ($source) {
@@ -87,9 +101,12 @@ final class NarrativeForm extends ContentEntityForm {
       }
       $form['pinned_bible'] = [
         '#type' => 'details',
-        '#title' => $this->t('Pinned bible'),
+        '#title' => $this->entity->getEntityTypeId() === 'ai_storyboard_scene' ? $this->t('Global Location Bible') : $this->t('Pinned bible'),
         'text' => ['#plain_text' => (string) $this->entity->get('bible_snapshot')->value],
       ];
+      if ($source && $source->access('update')) {
+        $form['pinned_bible']['edit_global_location'] = $source->toLink($this->t('Edit global Location'))->toRenderable();
+      }
     }
     return $form;
   }

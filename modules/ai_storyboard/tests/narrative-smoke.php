@@ -42,11 +42,13 @@ try {
   $revision = (int) $character->getRevisionId();
   $cast = $create('ai_storyboard_cast', ['title' => 'Mira in production', 'storyboard_id' => $project->id(), 'source_id' => $character->id(), 'overrides' => 'Blue coat.']);
   $scene = $create('ai_storyboard_scene', ['title' => 'Arrival', 'storyboard_id' => $project->id(), 'scene_number' => 1, 'source_id' => $location->id(), 'conditions' => 'Dawn, raining.', 'scene_card_image' => $location_file->id(), 'cast_ids' => [$cast->id()], 'character_states' => 'Mira is soaked.']);
-  $shot = $create('ai_storyboard_shot', ['title' => 'Entrance', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'speaker_id' => $cast->id(), 'position' => 1]);
-  $second = $create('ai_storyboard_shot', ['title' => 'Reaction', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'position' => 2]);
+  $shot = $create('ai_storyboard_shot', ['title' => 'Entrance', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'scene_number' => 1, 'shot_number' => 1, 'speaker_id' => $cast->id(), 'position' => 1]);
+  $second = $create('ai_storyboard_shot', ['title' => 'Reaction', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'scene_number' => 1, 'shot_number' => 2, 'position' => 2]);
   $next_scene = $create('ai_storyboard_scene', ['title' => 'Outside', 'storyboard_id' => $project->id(), 'scene_number' => 2]);
-  $third = $create('ai_storyboard_shot', ['title' => 'Cut away', 'storyboard_id' => $project->id(), 'scene_id' => $next_scene->id(), 'position' => 3]);
+  $third = $create('ai_storyboard_shot', ['title' => 'Cut away', 'storyboard_id' => $project->id(), 'scene_id' => $next_scene->id(), 'scene_number' => 2, 'shot_number' => 3, 'position' => 3]);
   $foreign = $create('ai_storyboard_scene', ['title' => 'Other owner scene', 'storyboard_id' => $other->id(), 'scene_number' => 1]);
+  $storyboard_form = \Drupal\ai_storyboard\Form\StoryboardForm::create(\Drupal::getContainer())->buildForm([], new \Drupal\Core\Form\FormState(), $project);
+  $check(isset($storyboard_form['scene_cards']) && isset($storyboard_form['narrative']['global_locations']), 'Storyboard page displays Scene Cards and editable Global Locations');
   $check((int) $cast->get('source_revision')->value === $revision, 'New project cast pins the library revision');
   $check($cast->get('voice_model')->value === 'openai__gpt-4o-mini-tts', 'New project cast snapshots the rendered voice provider/model');
   $character->set('bible', 'Golden eyes.')->set('voice', 'Low whisper.')->set('references', [])->save();
@@ -100,6 +102,12 @@ try {
     };
     $form = \Drupal::service('entity.form_builder')->getForm($entity, 'edit');
     $check(isset($form['title']), "$type edit form builds");
+    if ($suffix === 'location') {
+      $check(isset($form['bible'], $form['references']), 'Global Location editor exposes its stable bible and reference images');
+    }
+    if ($suffix === 'scene') {
+      $check(isset($form['source_id'], $form['refresh_library'], $form['pinned_bible'], $form['global_location_add']), 'Scene editor exposes global Location pinning, version refresh and scene overrides');
+    }
     $list = $manager->getListBuilder($type)->render();
     \Drupal::service('renderer')->renderInIsolation($list);
     $check(isset($list['table']), "$type library/list page renders");

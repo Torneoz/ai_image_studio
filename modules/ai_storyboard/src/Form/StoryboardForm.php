@@ -320,9 +320,64 @@ final class StoryboardForm extends FormBase {
         $form['narrative'][$type]['list'] = ['#theme' => 'item_list', '#title' => $this->t($label), '#items' => $items, '#empty' => $this->t('None yet.')];
         $form['narrative'][$type]['add'] = ['#type' => 'link', '#title' => $type === 'ai_storyboard_scene' ? $this->t('Add scene') : $this->t('Add project character'), '#url' => Url::fromRoute('entity.' . $type . '.add_form', [], ['query' => ['project' => $ai_storyboard->id()]]), '#attributes' => ['class' => ['button']]];
       }
-      foreach (['ai_storyboard_location' => 'Location library', 'ai_storyboard_character' => 'Character library'] as $type => $label) {
-        $form['narrative'][$type] = ['#type' => 'link', '#title' => $this->t($label), '#url' => Url::fromRoute('entity.' . $type . '.collection'), '#attributes' => ['class' => ['button']]];
+      $form['narrative']['global_locations'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Global Locations'),
+        '#open' => FALSE,
+        '#weight' => 5,
+      ];
+      $form['narrative']['global_locations']['description'] = [
+        '#plain_text' => $this->t('Global Locations hold stable place details and may be pinned by any number of Scenes. Scene-specific time, weather and action stay on each Scene.'),
+      ];
+      $location_storage = $this->entityTypeManager->getStorage('ai_storyboard_location');
+      $location_ids = $location_storage->getQuery()->accessCheck(TRUE)->sort('title')->execute();
+      $form['narrative']['global_locations']['items'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['ai-storyboard-character-grid']],
+      ];
+      foreach ($location_storage->loadMultiple($location_ids) as $location) {
+        $key = 'location_' . $location->id();
+        $form['narrative']['global_locations']['items'][$key] = [
+          '#type' => 'container',
+          '#attributes' => ['class' => ['ai-storyboard-character-card', 'ai-storyboard-global-location']],
+          'title' => $location->toLink()->toRenderable(),
+          'bible' => ['#type' => 'item', '#title' => $this->t('Location Bible'), '#plain_text' => (string) $location->get('bible')->value],
+          'version' => ['#type' => 'item', '#title' => $this->t('Current version'), '#plain_text' => (string) $location->getRevisionId()],
+        ];
+        if ($location->access('update')) {
+          $form['narrative']['global_locations']['items'][$key]['edit'] = $location->toLink($this->t('Edit global Location'), 'edit-form')->toRenderable();
+        }
+        foreach ($location->get('references')->referencedEntities() as $file) {
+          $form['narrative']['global_locations']['items'][$key]['reference_' . $file->id()] = [
+            '#theme' => 'image',
+            '#uri' => $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri()),
+            '#alt' => $location->label(),
+          ];
+        }
       }
+      if (!$location_ids) {
+        $form['narrative']['global_locations']['items']['empty'] = ['#plain_text' => $this->t('No global Locations have been created yet.')];
+      }
+      $form['narrative']['global_locations']['manage'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Open Location library'),
+        '#url' => Url::fromRoute('entity.ai_storyboard_location.collection'),
+        '#attributes' => ['class' => ['button']],
+      ];
+      if ($this->currentUser()->hasPermission('manage ai storyboard library') || $this->currentUser()->hasPermission('administer ai storyboard')) {
+        $form['narrative']['global_locations']['add'] = [
+          '#type' => 'link',
+          '#title' => $this->t('Add global Location'),
+          '#url' => Url::fromRoute('entity.ai_storyboard_location.add_form'),
+          '#attributes' => ['class' => ['button']],
+        ];
+      }
+      $form['narrative']['character_library'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Character library'),
+        '#url' => Url::fromRoute('entity.ai_storyboard_character.collection'),
+        '#attributes' => ['class' => ['button']],
+      ];
       $this->buildWorkspace($form, $ai_storyboard);
     }
     if ($pending) {
@@ -694,15 +749,22 @@ final class StoryboardForm extends FormBase {
     ];
     foreach ($sceneStorage->loadMultiple($sceneIds) as $scene) {
       $cardKey = 'scene_' . $scene->id();
+      $globalLocation = $scene->get('source_id')->entity;
       $form['scene_cards']['grid'][$cardKey] = [
         '#type' => 'details',
         '#title' => $this->t('Scene @number — @title', ['@number' => $scene->get('scene_number')->value, '@title' => $scene->label()]),
         '#attributes' => ['class' => ['ai-storyboard-character-card', 'ai-storyboard-scene-card']],
-        'location' => ['#type' => 'item', '#title' => $this->t('Location'), '#plain_text' => (string) ($scene->get('source_label')->value ?: $scene->get('overrides')->value ?: $scene->label())],
+        'location' => ['#type' => 'item', '#title' => $this->t('Global Location'), '#plain_text' => (string) ($scene->get('source_label')->value ?: $this->t('No global Location pinned'))],
+        'location_bible' => ['#type' => 'item', '#title' => $this->t('Pinned Location Bible'), '#plain_text' => (string) $scene->get('bible_snapshot')->value],
+        'location_override' => ['#type' => 'item', '#title' => $this->t('Scene Location Override'), '#plain_text' => (string) $scene->get('overrides')->value],
+        'location_version' => ['#type' => 'item', '#title' => $this->t('Pinned Location Version'), '#plain_text' => (string) ($scene->get('source_revision')->value ?: $this->t('None'))],
         'conditions' => ['#type' => 'item', '#title' => $this->t('Conditions'), '#plain_text' => (string) $scene->get('conditions')->value],
         'action' => ['#type' => 'item', '#title' => $this->t('Scene action'), '#plain_text' => (string) $scene->get('action')->value],
         'characters' => ['#theme' => 'item_list', '#title' => $this->t('Characters'), '#items' => array_map(static fn(object $character): string => (string) $character->label(), $scene->get('cast_ids')->referencedEntities())],
       ];
+      if ($globalLocation && $globalLocation->access('update')) {
+        $form['scene_cards']['grid'][$cardKey]['edit_location'] = $globalLocation->toLink($this->t('Edit global Location'), 'edit-form')->toRenderable();
+      }
       $image = $scene->get('scene_card_image')->entity;
       if ($image) {
         $form['scene_cards']['grid'][$cardKey]['image'] = [
