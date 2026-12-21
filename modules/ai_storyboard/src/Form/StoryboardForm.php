@@ -200,13 +200,13 @@ final class StoryboardForm extends FormBase {
       ];
       $form['storyboard_actions']['buttons']['story'] = [
         '#type' => 'container',
-        '#attributes' => ['class' => ['ai-storyboard-project-actions__row', 'ai-storyboard-project-actions__row--story'], 'aria-label' => $this->t('Script and story actions')],
+        '#attributes' => ['class' => ['ai-storyboard-project-actions__row', 'ai-storyboard-project-actions__row--generate'], 'aria-label' => $this->t('Generate and rebuild actions')],
       ];
       $form['storyboard_actions']['buttons']['imaging'] = [
         '#type' => 'container',
-        '#attributes' => ['class' => ['ai-storyboard-project-actions__row', 'ai-storyboard-project-actions__row--imaging'], 'aria-label' => $this->t('Imaging actions')],
+        '#attributes' => ['class' => ['ai-storyboard-project-actions__row', 'ai-storyboard-project-actions__row--other'], 'aria-label' => $this->t('Other actions')],
       ];
-      $form['storyboard_actions']['buttons']['imaging']['generate_all'] = [
+      $form['storyboard_actions']['buttons']['story']['generate_all'] = [
         '#type' => 'link',
         '#title' => $this->t('Generate all keyframes'),
         '#url' => Url::fromRoute('ai_storyboard.generate_all', [
@@ -216,7 +216,7 @@ final class StoryboardForm extends FormBase {
         '#access' => $shot_count > 0
           && $this->currentUser()->hasPermission('run ai storyboard bulk generation'),
       ];
-      $form['storyboard_actions']['buttons']['imaging']['generate_video_sequences'] = [
+      $form['storyboard_actions']['buttons']['story']['generate_video_sequences'] = [
         '#type' => 'link',
         '#title' => $this->t('Generate video sequences'),
         '#url' => Url::fromRoute('ai_storyboard.generate_video_sequences', [
@@ -231,21 +231,21 @@ final class StoryboardForm extends FormBase {
         '#value' => $this->t('Rebuild shots from script'),
         '#submit' => ['::rebuildShots'],
       ];
-      $form['storyboard_actions']['buttons']['imaging']['character_cards'] = [
+      $form['storyboard_actions']['buttons']['story']['character_cards'] = [
         '#type' => 'submit',
         '#value' => $this->t('Generate Character Cards'),
         '#submit' => ['::generateCharacterCards'],
         '#limit_validation_errors' => [],
         '#access' => $ai_storyboard->access('update') && (bool) $ai_storyboard->get('character_bible')->value,
       ];
-      $form['storyboard_actions']['buttons']['imaging']['scene_cards'] = [
+      $form['storyboard_actions']['buttons']['story']['scene_cards'] = [
         '#type' => 'submit',
         '#value' => $this->t('Generate Scene Cards'),
         '#submit' => ['::generateSceneCards'],
         '#limit_validation_errors' => [],
         '#access' => $ai_storyboard->access('update'),
       ];
-      $form['storyboard_actions']['buttons']['imaging']['location_cards'] = [
+      $form['storyboard_actions']['buttons']['story']['location_cards'] = [
         '#type' => 'submit',
         '#value' => $this->t('Generate Location Cards'),
         '#submit' => ['::generateLocationCards'],
@@ -274,7 +274,7 @@ final class StoryboardForm extends FormBase {
         '#url' => Url::fromRoute('ai_storyboard.download_video', ['ai_storyboard' => $ai_storyboard->id()], ['query' => ['duration' => 'audio']]),
         '#attributes' => ['class' => ['button']],
       ];
-      $form['storyboard_actions']['buttons']['story']['download_subtitles'] = [
+      $form['storyboard_actions']['buttons']['imaging']['download_subtitles'] = [
         '#type' => 'link',
         '#title' => $this->t('Download subtitles (SRT)'),
         '#url' => Url::fromRoute('ai_storyboard.download_subtitles', [
