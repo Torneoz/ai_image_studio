@@ -102,6 +102,33 @@ final class StoryboardManager {
     return $turn;
   }
 
+  /** Generates and saves one location reference image on a storyboard scene. */
+  public function generateLocationCard(object $storyboard, object $scene): object {
+    $session = $this->prepareSession($storyboard);
+    $name = trim((string) ($scene->get('source_label')->value ?: $scene->label()));
+    $bible = trim((string) ($scene->get('overrides')->value ?: $scene->get('bible_snapshot')->value));
+    $parts = [
+      'Create one clear visual reference image for a film location. Show the stable geography, architecture, materials, landmarks, and spatial layout described below. Do not include people, text, lettering, borders, or split panels.',
+      'LOCATION: ' . $name,
+      'LOCATION BIBLE: ' . $bible,
+      trim((string) $scene->get('conditions')->value) !== '' ? 'SCENE CONDITIONS: ' . trim((string) $scene->get('conditions')->value) : '',
+      trim((string) $scene->get('action')->value) !== '' ? 'SCENE ACTION: ' . trim((string) $scene->get('action')->value) : '',
+      'VISUAL STYLE: ' . (string) $storyboard->get('visual_style')->value,
+      trim((string) $storyboard->get('after_prompt')->value) !== '' ? 'PROJECT GUIDANCE: ' . trim((string) $storyboard->get('after_prompt')->value) : '',
+    ];
+    $prompt = StoryboardPromptBudget::fit($parts, (int) $storyboard->get('max_prompt_length')->value ?: 4000);
+    $turn = $this->imageGenerator->generate($session, $prompt, (string) $storyboard->get('image_model')->value, NULL, NULL, [
+      'aspect_ratio' => (string) $storyboard->get('aspect_ratio')->value,
+      'variations' => 1,
+      'skip_moderation' => (bool) $storyboard->get('skip_moderation')->value,
+    ]);
+    $image = $turn->get('image')->entity;
+    if ($turn->get('status')->value === 'completed' && $image) {
+      $scene->set('location_card_image', $image->id())->save();
+    }
+    return $turn;
+  }
+
   /** Generate and retain a portrait on a project character. */
   public function generateCharacterPortrait(object $board, object $card): object {
     $session = $this->prepareSession($board);

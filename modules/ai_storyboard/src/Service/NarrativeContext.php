@@ -132,6 +132,9 @@ final class NarrativeContext {
       foreach ($entity->get('reference_snapshot')->referencedEntities() as $file) {
         $files[$file->id()] = $file;
       }
+      if ($entity->hasField('location_card_image') && ($file = $entity->get('location_card_image')->entity)) {
+        $files[$file->id()] = $file;
+      }
     }
     return array_values($files);
   }

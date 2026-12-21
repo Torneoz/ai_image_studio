@@ -230,6 +230,13 @@ final class StoryboardForm extends FormBase {
         '#limit_validation_errors' => [],
         '#access' => $ai_storyboard->access('update') && (bool) $ai_storyboard->get('character_bible')->value,
       ];
+      $form['storyboard_actions']['buttons']['location_cards'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Generate Location Cards'),
+        '#submit' => ['::generateLocationCards'],
+        '#limit_validation_errors' => [],
+        '#access' => $ai_storyboard->access('update'),
+      ];
       $form['storyboard_actions']['buttons']['download_images'] = [
         '#type' => 'link',
         '#title' => $this->t('Download images'),
@@ -428,6 +435,51 @@ final class StoryboardForm extends FormBase {
     catch (\Throwable $e) {
       $this->messenger()->addError($this->t('Character card generation failed: @error', ['@error' => $e->getMessage()]));
     }
+    $form_state->setRebuild();
+  }
+
+  /** Generates one visual location card for each saved project scene. */
+  public function generateLocationCards(array &$form, FormStateInterface $form_state): void {
+    $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
+    if (!$board || !$board->access('update')) {
+      $this->messenger()->addError($this->t('You cannot generate location cards for this project.'));
+      return;
+    }
+    $storage = $this->entityTypeManager->getStorage('ai_storyboard_scene');
+    $ids = $storage->getQuery()->accessCheck(TRUE)->condition('storyboard_id', $board->id())->sort('scene_number')->execute();
+    if (!$ids) {
+      $this->messenger()->addWarning($this->t('Save the shot breakdown first so there are Scenes to use for Location Cards.'));
+      $form_state->setRebuild();
+      return;
+    }
+    $succeeded = 0;
+    $failed = 0;
+    foreach ($storage->loadMultiple($ids) as $scene) {
+      if (!$scene->access('update')) {
+        $failed++;
+        continue;
+      }
+      try {
+        $turn = $this->manager->generateLocationCard($board, $scene);
+        if ($turn->get('status')->value === 'completed' && $scene->get('location_card_image')->entity) {
+          $succeeded++;
+        }
+        else {
+          $failed++;
+          $error = trim((string) $turn->get('error_message')->value) ?: $this->t('The provider did not return an image.');
+          $this->messenger()->addWarning($this->t('Location card failed for @scene: @error', ['@scene' => $scene->label(), '@error' => $error]));
+        }
+      }
+      catch (\Throwable $exception) {
+        $failed++;
+        $this->messenger()->addWarning($this->t('Location card failed for @scene: @error', ['@scene' => $scene->label(), '@error' => $exception->getMessage()]));
+      }
+    }
+    $this->messenger()->addStatus($this->t('Location cards generated for @success of @total Scenes. @failed failed.', [
+      '@success' => $succeeded,
+      '@total' => count($ids),
+      '@failed' => $failed,
+    ]));
     $form_state->setRebuild();
   }
 
@@ -636,6 +688,42 @@ final class StoryboardForm extends FormBase {
    *
    */
   private function buildWorkspace(array &$form, object $board): void {
+    $sceneStorage = $this->entityTypeManager->getStorage('ai_storyboard_scene');
+    $sceneIds = $sceneStorage->getQuery()->accessCheck(TRUE)->condition('storyboard_id', $board->id())->sort('scene_number')->execute();
+    $form['location_cards'] = ['#type' => 'details', '#title' => $this->t('Location Cards'), '#open' => TRUE, '#weight' => 18];
+    $form['location_cards']['grid'] = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['ai-storyboard-character-grid']],
+    ];
+    foreach ($sceneStorage->loadMultiple($sceneIds) as $scene) {
+      $description = (string) ($scene->get('overrides')->value ?: $scene->get('bible_snapshot')->value);
+      $form['location_cards']['grid']['scene_' . $scene->id()] = [
+        '#type' => 'details',
+        '#title' => $this->t('Scene @number — @title', ['@number' => $scene->get('scene_number')->value, '@title' => $scene->label()]),
+        '#attributes' => ['class' => ['ai-storyboard-character-card', 'ai-storyboard-location-card']],
+        'location' => ['#plain_text' => (string) ($scene->get('source_label')->value ?: $scene->label())],
+        'bible' => ['#plain_text' => $description],
+      ];
+      $image = $scene->get('location_card_image')->entity;
+      if ($image) {
+        $form['location_cards']['grid']['scene_' . $scene->id()]['image'] = [
+          '#theme' => 'image',
+          '#uri' => $this->fileUrlGenerator->generateAbsoluteString($image->getFileUri()),
+          '#alt' => $scene->label(),
+        ];
+      }
+      else {
+        $form['location_cards']['grid']['scene_' . $scene->id()]['image_status'] = [
+          '#type' => 'item',
+          '#plain_text' => $this->t('Location image not generated yet. Run Generate Location Cards to create it.'),
+        ];
+      }
+      $form['location_cards']['grid']['scene_' . $scene->id()]['edit'] = $scene->toLink($this->t('Edit scene'))->toRenderable();
+    }
+    if (!$sceneIds) {
+      $form['location_cards']['grid']['empty'] = ['#plain_text' => $this->t('No Location Cards yet. Save the shot breakdown, then generate Location Cards.')];
+    }
+
     $castStorage = $this->entityTypeManager->getStorage('ai_storyboard_cast');
     $castIds = $castStorage->getQuery()->accessCheck(TRUE)->condition('storyboard_id', $board->id())->sort('title')->execute();
     $form['character_cards'] = ['#type' => 'details', '#title' => $this->t('Character Cards'), '#open' => TRUE, '#weight' => 19];
@@ -792,7 +880,7 @@ final class StoryboardForm extends FormBase {
       }
       unset($card);
     }
-    $form['workspace']['#title'] = $this->t('Results — @shots · @seconds seconds estimated runtime', ['@shots' => $this->formatPlural(count($shots), '1 shot', '@count shots'), '@seconds' => round($total, 1)]);
+    $form['workspace']['#title'] = $this->t('Shots — @shots · @seconds seconds estimated runtime', ['@shots' => $this->formatPlural(count($shots), '1 shot', '@count shots'), '@seconds' => round($total, 1)]);
   }
 
 }

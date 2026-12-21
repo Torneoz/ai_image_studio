@@ -37,10 +37,11 @@ try {
   $other = $create('ai_storyboard', ['title' => 'Other narrative fixture', 'uid' => 424242]);
   $location = $create('ai_storyboard_location', ['title' => 'Hall', 'bible' => 'Red stone arches.']);
   $file = $create('file', ['uid' => 1, 'filename' => 'narrative-smoke.jpg', 'uri' => 'private://narrative-smoke-' . bin2hex(random_bytes(8)) . '.jpg', 'filemime' => 'image/jpeg', 'status' => 1]);
+  $location_file = $create('file', ['uid' => 1, 'filename' => 'narrative-location-smoke.jpg', 'uri' => 'private://narrative-location-smoke-' . bin2hex(random_bytes(8)) . '.jpg', 'filemime' => 'image/jpeg', 'status' => 1]);
   $character = $create('ai_storyboard_character', ['title' => 'Mira', 'bible' => 'Silver eyes.', 'voice' => 'Warm alto.', 'voice_model' => 'openai__gpt-4o-mini-tts', 'references' => [$file->id()]]);
   $revision = (int) $character->getRevisionId();
   $cast = $create('ai_storyboard_cast', ['title' => 'Mira in production', 'storyboard_id' => $project->id(), 'source_id' => $character->id(), 'overrides' => 'Blue coat.']);
-  $scene = $create('ai_storyboard_scene', ['title' => 'Arrival', 'storyboard_id' => $project->id(), 'scene_number' => 1, 'source_id' => $location->id(), 'conditions' => 'Dawn, raining.', 'cast_ids' => [$cast->id()], 'character_states' => 'Mira is soaked.']);
+  $scene = $create('ai_storyboard_scene', ['title' => 'Arrival', 'storyboard_id' => $project->id(), 'scene_number' => 1, 'source_id' => $location->id(), 'conditions' => 'Dawn, raining.', 'location_card_image' => $location_file->id(), 'cast_ids' => [$cast->id()], 'character_states' => 'Mira is soaked.']);
   $shot = $create('ai_storyboard_shot', ['title' => 'Entrance', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'speaker_id' => $cast->id(), 'position' => 1]);
   $second = $create('ai_storyboard_shot', ['title' => 'Reaction', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'position' => 2]);
   $next_scene = $create('ai_storyboard_scene', ['title' => 'Outside', 'storyboard_id' => $project->id(), 'scene_number' => 2]);
@@ -66,7 +67,9 @@ try {
   }
   $shot = $manager->getStorage('ai_storyboard_shot')->load($shot->id());
   $narrative = \Drupal::service('ai_storyboard.narrative');
-  $check((int) $narrative->references($shot)[0]->id() === (int) $file->id(), 'Reference images come from the selected historical version');
+  $reference_ids = array_map(static fn($reference): int => (int) $reference->id(), $narrative->references($shot));
+  $check(in_array((int) $file->id(), $reference_ids, TRUE), 'Character reference images come from the selected historical version');
+  $check(in_array((int) $location_file->id(), $reference_ids, TRUE), 'Generated location-card images are included in keyframe references');
   $prompt = $narrative->prompt($shot, TRUE);
   foreach (['Red stone arches.', 'Silver eyes.', 'Warm alto.', 'Green coat.', 'Dawn, raining.', 'Mira is soaked.', 'DIALOGUE SPEAKER: Mira in production'] as $text) {
     $check(str_contains($prompt, $text), 'Video narrative includes ' . $text);
