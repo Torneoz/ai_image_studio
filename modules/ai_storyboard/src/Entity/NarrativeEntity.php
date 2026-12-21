@@ -83,6 +83,9 @@ abstract class NarrativeEntity extends ContentEntityBase {
         $fields['location_card_image'] = BaseFieldDefinition::create('entity_reference')
           ->setLabel(new TranslatableMarkup('Generated location card image'))
           ->setSetting('target_type', 'file');
+        $fields['scene_card_image'] = BaseFieldDefinition::create('entity_reference')
+          ->setLabel(new TranslatableMarkup('Generated scene card image'))
+          ->setSetting('target_type', 'file');
         $fields['cast_ids'] = self::reference('Characters present', 'ai_storyboard_cast')->setCardinality(-1);
       }
     }

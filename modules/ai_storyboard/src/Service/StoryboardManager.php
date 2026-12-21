@@ -103,16 +103,23 @@ final class StoryboardManager {
   }
 
   /** Generates and saves one location reference image on a storyboard scene. */
-  public function generateLocationCard(object $storyboard, object $scene): object {
+  public function generateLocationCard(object $storyboard, object $scene, array $relatedScenes = []): object {
     $session = $this->prepareSession($storyboard);
     $name = trim((string) ($scene->get('source_label')->value ?: $scene->label()));
-    $bible = trim((string) ($scene->get('overrides')->value ?: $scene->get('bible_snapshot')->value));
+    $bibles = [];
+    foreach ($relatedScenes ?: [$scene] as $relatedScene) {
+      $canonical = trim((string) $relatedScene->get('bible_snapshot')->value);
+      $override = trim((string) $relatedScene->get('overrides')->value);
+      foreach ([$canonical, $override] as $description) {
+        if ($description !== '' && !in_array($description, $bibles, TRUE)) {
+          $bibles[] = $description;
+        }
+      }
+    }
     $parts = [
       'Create one clear visual reference image for a film location. Show the stable geography, architecture, materials, landmarks, and spatial layout described below. Do not include people, text, lettering, borders, or split panels.',
       'LOCATION: ' . $name,
-      'LOCATION BIBLE: ' . $bible,
-      trim((string) $scene->get('conditions')->value) !== '' ? 'SCENE CONDITIONS: ' . trim((string) $scene->get('conditions')->value) : '',
-      trim((string) $scene->get('action')->value) !== '' ? 'SCENE ACTION: ' . trim((string) $scene->get('action')->value) : '',
+      'LOCATION BIBLE: ' . implode("\n\n", $bibles),
       'VISUAL STYLE: ' . (string) $storyboard->get('visual_style')->value,
       trim((string) $storyboard->get('after_prompt')->value) !== '' ? 'PROJECT GUIDANCE: ' . trim((string) $storyboard->get('after_prompt')->value) : '',
     ];
@@ -125,6 +132,78 @@ final class StoryboardManager {
     $image = $turn->get('image')->entity;
     if ($turn->get('status')->value === 'completed' && $image) {
       $scene->set('location_card_image', $image->id())->save();
+    }
+    return $turn;
+  }
+
+  /** Generates a representative sample frame for one scene card. */
+  public function generateSceneCard(object $storyboard, object $scene): object {
+    $shot_storage = $this->entityTypeManager->getStorage('ai_storyboard_shot');
+    $shot_ids = $shot_storage->getQuery()->accessCheck(FALSE)
+      ->condition('storyboard_id', $storyboard->id())
+      ->condition('scene_id', $scene->id())
+      ->sort('position')
+      ->range(0, 1)
+      ->execute();
+    if (!$shot_ids) {
+      throw new \RuntimeException('This Scene has no saved shot to use for its sample image.');
+    }
+    $shot = $shot_storage->load(reset($shot_ids));
+    $session = $this->prepareSession($storyboard);
+    $scene_location = trim((string) ($scene->get('overrides')->value ?: $scene->get('bible_snapshot')->value));
+    $characters = $scene->get('cast_ids')->referencedEntities();
+    if (!$characters) {
+      $characters = $this->entityTypeManager->getStorage('ai_storyboard_cast')->loadByProperties([
+        'storyboard_id' => $storyboard->id(),
+      ]);
+    }
+    $character_context = [];
+    foreach ($characters as $character) {
+      $character_bible = trim((string) ($character->get('overrides')->value ?: $character->get('bible_snapshot')->value));
+      $character_context[] = $character->label() . ($character_bible !== '' ? ': ' . $character_bible : '');
+    }
+    $prompt = StoryboardPromptBudget::fit([
+      'Create one representative cinematic storyboard image for this Scene, showing its characters in their described location. Respect the project character bible and pinned or overridden location bible. No text, lettering, borders, or split panels.',
+      'PROJECT CHARACTER BIBLE: ' . (string) $storyboard->get('character_bible')->value,
+      'CHARACTERS PRESENT: ' . implode("\n", $character_context),
+      'LOCATION: ' . (string) ($scene->get('source_label')->value ?: $scene->label()),
+      'LOCATION BIBLE: ' . $scene_location,
+      'SCENE CONDITIONS: ' . (string) $scene->get('conditions')->value,
+      'SCENE ACTION: ' . (string) $scene->get('action')->value,
+      'SHOT: ' . (string) $shot->get('image_prompt')->value,
+      'NARRATIVE CHARACTERS AND LOCATION: ' . $this->narrative->prompt($shot),
+      'VISUAL STYLE: ' . (string) $storyboard->get('visual_style')->value,
+    ], (int) $storyboard->get('max_prompt_length')->value ?: 4000);
+    $references_by_id = [];
+    foreach ($this->narrative->references($shot) as $file) {
+      $references_by_id[$file->id()] = $file;
+    }
+    foreach ($characters as $character) {
+      foreach ($character->get('reference_snapshot')->referencedEntities() as $file) {
+        $references_by_id[$file->id()] = $file;
+      }
+    }
+    $references = array_values($references_by_id);
+    $supports_references = $this->imageGenerator->supportsMultipleImages((string) $storyboard->get('image_model')->value);
+    $settings = [
+      'aspect_ratio' => (string) $storyboard->get('aspect_ratio')->value,
+      'variations' => 1,
+      'skip_moderation' => (bool) $storyboard->get('skip_moderation')->value,
+    ];
+    if ($references && $supports_references) {
+      $settings['reference_file_ids'] = array_map(static fn(object $file): int => (int) $file->id(), $references);
+    }
+    $turn = $this->imageGenerator->generate(
+      $session,
+      $prompt,
+      (string) $storyboard->get('image_model')->value,
+      NULL,
+      $supports_references ? ($references[0] ?? NULL) : NULL,
+      $settings,
+    );
+    $image = $turn->get('image')->entity;
+    if ($turn->get('status')->value === 'completed' && $image) {
+      $scene->set('scene_card_image', $image->id())->save();
     }
     return $turn;
   }

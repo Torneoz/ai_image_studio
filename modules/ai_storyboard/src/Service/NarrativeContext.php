@@ -135,6 +135,9 @@ final class NarrativeContext {
       if ($entity->hasField('location_card_image') && ($file = $entity->get('location_card_image')->entity)) {
         $files[$file->id()] = $file;
       }
+      if ($entity->hasField('scene_card_image') && ($file = $entity->get('scene_card_image')->entity)) {
+        $files[$file->id()] = $file;
+      }
     }
     return array_values($files);
   }

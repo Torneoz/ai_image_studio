@@ -49,6 +49,19 @@ function ai_storyboard_update_10019(): string {
   return 'Added generated location-card images to storyboard Scenes.';
 }
 
+/** Adds generated Scene Card sample images to storyboard Scenes. */
+function ai_storyboard_update_10020(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard_scene');
+  $field = \Drupal\ai_storyboard\Entity\NarrativeEntity::baseFieldDefinitions($type)['scene_card_image'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+    'scene_card_image',
+    'ai_storyboard_scene',
+    'ai_storyboard_scene',
+    $field,
+  );
+  return 'Added sample images to Scene Cards.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;

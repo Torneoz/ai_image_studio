@@ -41,7 +41,7 @@ try {
   $character = $create('ai_storyboard_character', ['title' => 'Mira', 'bible' => 'Silver eyes.', 'voice' => 'Warm alto.', 'voice_model' => 'openai__gpt-4o-mini-tts', 'references' => [$file->id()]]);
   $revision = (int) $character->getRevisionId();
   $cast = $create('ai_storyboard_cast', ['title' => 'Mira in production', 'storyboard_id' => $project->id(), 'source_id' => $character->id(), 'overrides' => 'Blue coat.']);
-  $scene = $create('ai_storyboard_scene', ['title' => 'Arrival', 'storyboard_id' => $project->id(), 'scene_number' => 1, 'source_id' => $location->id(), 'conditions' => 'Dawn, raining.', 'location_card_image' => $location_file->id(), 'cast_ids' => [$cast->id()], 'character_states' => 'Mira is soaked.']);
+  $scene = $create('ai_storyboard_scene', ['title' => 'Arrival', 'storyboard_id' => $project->id(), 'scene_number' => 1, 'source_id' => $location->id(), 'conditions' => 'Dawn, raining.', 'scene_card_image' => $location_file->id(), 'cast_ids' => [$cast->id()], 'character_states' => 'Mira is soaked.']);
   $shot = $create('ai_storyboard_shot', ['title' => 'Entrance', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'speaker_id' => $cast->id(), 'position' => 1]);
   $second = $create('ai_storyboard_shot', ['title' => 'Reaction', 'storyboard_id' => $project->id(), 'scene_id' => $scene->id(), 'position' => 2]);
   $next_scene = $create('ai_storyboard_scene', ['title' => 'Outside', 'storyboard_id' => $project->id(), 'scene_number' => 2]);
@@ -69,7 +69,7 @@ try {
   $narrative = \Drupal::service('ai_storyboard.narrative');
   $reference_ids = array_map(static fn($reference): int => (int) $reference->id(), $narrative->references($shot));
   $check(in_array((int) $file->id(), $reference_ids, TRUE), 'Character reference images come from the selected historical version');
-  $check(in_array((int) $location_file->id(), $reference_ids, TRUE), 'Generated location-card images are included in keyframe references');
+  $check(in_array((int) $location_file->id(), $reference_ids, TRUE), 'Generated Scene Card images are included in keyframe references');
   $prompt = $narrative->prompt($shot, TRUE);
   foreach (['Red stone arches.', 'Silver eyes.', 'Warm alto.', 'Green coat.', 'Dawn, raining.', 'Mira is soaked.', 'DIALOGUE SPEAKER: Mira in production'] as $text) {
     $check(str_contains($prompt, $text), 'Video narrative includes ' . $text);
