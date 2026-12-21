@@ -102,40 +102,6 @@ final class StoryboardManager {
     return $turn;
   }
 
-  /** Generates and saves one location reference image on a storyboard scene. */
-  public function generateLocationCard(object $storyboard, object $scene, array $relatedScenes = []): object {
-    $session = $this->prepareSession($storyboard);
-    $name = trim((string) ($scene->get('source_label')->value ?: $scene->label()));
-    $bibles = [];
-    foreach ($relatedScenes ?: [$scene] as $relatedScene) {
-      $canonical = trim((string) $relatedScene->get('bible_snapshot')->value);
-      $override = trim((string) $relatedScene->get('overrides')->value);
-      foreach ([$canonical, $override] as $description) {
-        if ($description !== '' && !in_array($description, $bibles, TRUE)) {
-          $bibles[] = $description;
-        }
-      }
-    }
-    $parts = [
-      'Create one clear visual reference image for a film location. Show the stable geography, architecture, materials, landmarks, and spatial layout described below. Do not include people, text, lettering, borders, or split panels.',
-      'LOCATION: ' . $name,
-      'LOCATION BIBLE: ' . implode("\n\n", $bibles),
-      'VISUAL STYLE: ' . (string) $storyboard->get('visual_style')->value,
-      trim((string) $storyboard->get('after_prompt')->value) !== '' ? 'PROJECT GUIDANCE: ' . trim((string) $storyboard->get('after_prompt')->value) : '',
-    ];
-    $prompt = StoryboardPromptBudget::fit($parts, (int) $storyboard->get('max_prompt_length')->value ?: 4000);
-    $turn = $this->imageGenerator->generate($session, $prompt, (string) $storyboard->get('image_model')->value, NULL, NULL, [
-      'aspect_ratio' => (string) $storyboard->get('aspect_ratio')->value,
-      'variations' => 1,
-      'skip_moderation' => (bool) $storyboard->get('skip_moderation')->value,
-    ]);
-    $image = $turn->get('image')->entity;
-    if ($turn->get('status')->value === 'completed' && $image) {
-      $scene->set('location_card_image', $image->id())->save();
-    }
-    return $turn;
-  }
-
   /** Generates a representative sample frame for one scene card. */
   public function generateSceneCard(object $storyboard, object $scene): object {
     $shot_storage = $this->entityTypeManager->getStorage('ai_storyboard_shot');
@@ -153,9 +119,25 @@ final class StoryboardManager {
     $scene_location = trim((string) ($scene->get('overrides')->value ?: $scene->get('bible_snapshot')->value));
     $characters = $scene->get('cast_ids')->referencedEntities();
     if (!$characters) {
-      $characters = $this->entityTypeManager->getStorage('ai_storyboard_cast')->loadByProperties([
+      $available_characters = $this->entityTypeManager->getStorage('ai_storyboard_cast')->loadByProperties([
         'storyboard_id' => $storyboard->id(),
       ]);
+      $character_text = mb_strtolower(implode(' ', [
+        (string) $scene->label(),
+        (string) $scene->get('action')->value,
+        (string) $shot->label(),
+        (string) $shot->get('image_prompt')->value,
+      ]));
+      foreach ($available_characters as $candidate) {
+        $name_parts = preg_split('/[^\pL\pN]+/u', mb_strtolower((string) $candidate->label()), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $name_parts = array_values(array_filter($name_parts, static fn(string $part): bool => !in_array($part, ['the', 'a', 'an'], TRUE)));
+        foreach ($name_parts as $name_part) {
+          if (preg_match('/(?<![\pL\pN])' . preg_quote($name_part, '/') . '(?![\pL\pN])/u', $character_text)) {
+            $characters[] = $candidate;
+            break;
+          }
+        }
+      }
     }
     $character_context = [];
     foreach ($characters as $character) {
