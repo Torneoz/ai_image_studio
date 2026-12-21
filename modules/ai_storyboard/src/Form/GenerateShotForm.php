@@ -11,6 +11,7 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\ReplaceCommand;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Drupal\file\FileInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -74,6 +75,21 @@ final class GenerateShotForm extends FormBase {
       '#tag' => 'p',
       '#value' => $this->t('This sends the shot prompt and continuity bible to the selected image provider and may incur provider charges. Regenerating keeps the earlier Image Studio turn in its history.'),
     ];
+    $form['context_links'] = [
+      '#type' => 'actions',
+      '#weight' => -5,
+      '#attributes' => ['class' => ['ai-storyboard-generation-context-links']],
+      'storyboard' => Link::fromTextAndUrl(
+        $this->t('Back to storyboard: @title', ['@title' => $this->storyboard->label()]),
+        Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $this->storyboard->id()]),
+      )->toRenderable(),
+    ];
+    if ($scene = $this->shot->get('scene_id')->entity) {
+      $form['context_links']['scene'] = Link::fromTextAndUrl(
+        $this->t('View scene: @title', ['@title' => $scene->label()]),
+        $scene->toUrl('canonical'),
+      )->toRenderable();
+    }
     $form['image_model'] = [
       '#type' => 'select',
       '#title' => $this->t('Keyframe generation model'),

@@ -81,6 +81,25 @@ final class ImageGenerator {
    */
   public function getModelOptions(string $operation): array {
     $options = $this->providerManager->getSimpleProviderModelOptions($operation, TRUE);
+    $provider_definitions = $this->providerManager->getProvidersForOperationType($operation, TRUE);
+    foreach ($provider_definitions as $provider_id => $definition) {
+      $prefix = $provider_id . '__';
+      if (array_filter(array_keys($options), static fn (string $option): bool => str_starts_with($option, $prefix))) {
+        continue;
+      }
+      try {
+        $provider = $this->providerManager->createInstance($provider_id);
+        $model = $provider->getSetupData()['default_models'][$operation] ?? NULL;
+        if (is_string($model) && $model !== '') {
+          $provider_label = (string) ($definition['label'] ?? $provider_id);
+          $options[$prefix . $model] = $provider_label . ' - ' . $model . ' (' . $this->translate('configured default') . ')';
+        }
+      }
+      catch (\Throwable) {
+        // A configured fallback keeps a provider selectable when discovery is
+        // temporarily unavailable. Providers without one remain omitted.
+      }
+    }
     $seen_labels = [];
     $deduplicated = [];
     foreach ($options as $value => $label) {
