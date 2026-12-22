@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Database\Query\AlterableInterface;
+use Drupal\file\FileInterface;
 
 /**
  * Implements hook_cron() to expire completed and abandoned exports.
@@ -20,6 +21,34 @@ function ai_storyboard_cron(): void {
       $fs->deleteRecursive($dir);
     }
   }
+}
+
+/**
+ * Implements hook_file_download() for private storyboard source-audio files.
+ *
+ * Drupal core's file download hook does not recognize an entity-reference
+ * field targeting a File entity as a file field reference. Authorize this
+ * private directory through the owning storyboard's view access instead.
+ */
+function ai_storyboard_file_download(string $uri): array|int|null {
+  if (!str_starts_with($uri, 'private://storyboard-source-audio/')) {
+    return NULL;
+  }
+  $file = \Drupal::service('file.repository')->loadByUri($uri);
+  if (!$file instanceof FileInterface) {
+    return -1;
+  }
+  $storage = \Drupal::entityTypeManager()->getStorage('ai_storyboard');
+  $ids = $storage->getQuery()
+    ->accessCheck(FALSE)
+    ->condition('script_source_audio.target_id', $file->id())
+    ->execute();
+  foreach ($storage->loadMultiple($ids) as $storyboard) {
+    if ($storyboard->access('view')) {
+      return $file->getDownloadHeaders();
+    }
+  }
+  return -1;
 }
 
 /**
