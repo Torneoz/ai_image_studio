@@ -17,6 +17,19 @@ final class YouTubeSourceAudioExtractor {
   ) {}
 
   /**
+   * Reports the installed audio extraction tools and their versions.
+   *
+   * @return array{yt_dlp: ?string, ffmpeg: ?string}
+   *   Version strings, or NULL when a tool cannot be run.
+   */
+  public function getReadiness(): array {
+    return [
+      'yt_dlp' => $this->version(['yt-dlp', '--version']),
+      'ffmpeg' => $this->version(['ffmpeg', '-version']),
+    ];
+  }
+
+  /**
    * Downloads and stores the source audio for a public YouTube video.
    *
    * @param string $url
@@ -28,6 +41,13 @@ final class YouTubeSourceAudioExtractor {
    *   The permanent Drupal file entity containing an MP3.
    */
   public function extract(string $url, int $storyboardId): FileInterface {
+    $readiness = $this->getReadiness();
+    if ($readiness['yt_dlp'] === NULL) {
+      throw new \RuntimeException('yt-dlp is not installed or could not be started.');
+    }
+    if ($readiness['ffmpeg'] === NULL) {
+      throw new \RuntimeException('FFmpeg is not installed or could not be started.');
+    }
     $videoId = $this->videoId($url);
     $directory = sys_get_temp_dir() . '/ai-storyboard-audio-' . bin2hex(random_bytes(8));
     if (!mkdir($directory, 0700) && !is_dir($directory)) {
@@ -49,7 +69,18 @@ final class YouTubeSourceAudioExtractor {
       $process->setTimeout(600);
       $process->run();
       if (!$process->isSuccessful()) {
-        throw new \RuntimeException('YouTube source audio extraction failed. Check that yt-dlp is installed and the video is public and accessible.');
+        $diagnostics = trim(implode("\n", array_filter([
+          trim($process->getErrorOutput()),
+          trim($process->getOutput()),
+        ])));
+        if ($diagnostics === '') {
+          $diagnostics = 'yt-dlp returned no diagnostic output.';
+        }
+        if (mb_strlen($diagnostics) > 8000) {
+          $diagnostics = mb_substr($diagnostics, 0, 8000) . "\n[Diagnostic output truncated after 8000 characters.]";
+        }
+        $exitCode = $process->getExitCode() ?? 'unknown';
+        throw new \RuntimeException('yt-dlp failed with exit code ' . $exitCode . ".\n" . $diagnostics);
       }
       $matches = glob($directory . '/source.mp3') ?: [];
       if (!$matches || !is_file($matches[0]) || filesize($matches[0]) < 1) {
@@ -72,6 +103,23 @@ final class YouTubeSourceAudioExtractor {
         }
       }
       rmdir($directory);
+    }
+  }
+
+  /** Runs a version command and returns its first output line. */
+  private function version(array $command): ?string {
+    try {
+      $process = new Process($command);
+      $process->setTimeout(10);
+      $process->run();
+      if (!$process->isSuccessful()) {
+        return NULL;
+      }
+      $line = trim(strtok($process->getOutput(), "\r\n") ?: '');
+      return $line !== '' ? $line : NULL;
+    }
+    catch (\Throwable) {
+      return NULL;
     }
   }
 

@@ -106,6 +106,8 @@ final class StoryboardForm extends FormBase {
     $youtube_key_available = $youtube_key && trim((string) $youtube_key->getKeyValue()) !== '';
     $gemini_key = \Drupal::service('key.repository')->getKey('google_gemini_api_key');
     $gemini_key_available = $gemini_key && trim((string) $gemini_key->getKeyValue()) !== '';
+    $audioReadiness = \Drupal::service('ai_storyboard.youtube_source_audio')->getReadiness();
+    $audioReady = $audioReadiness['yt_dlp'] !== NULL && $audioReadiness['ffmpeg'] !== NULL;
     $form['youtube_reference']['youtube_api_key_status'] = [
       '#type' => 'item',
       '#title' => $this->t('YouTube API key'),
@@ -121,6 +123,15 @@ final class StoryboardForm extends FormBase {
         ? $this->t('Configured')
         : $this->t('Not configured. Add a value to the Gemini API key configuration.'),
       '#attributes' => ['class' => [$gemini_key_available ? 'color-success' : 'color-warning']],
+    ];
+    $form['youtube_reference']['source_audio_tools_status'] = [
+      '#type' => 'item',
+      '#title' => $this->t('Source audio tools'),
+      '#markup' => $this->t('yt-dlp: @yt_dlp. FFmpeg: @ffmpeg.', [
+        '@yt_dlp' => $audioReadiness['yt_dlp'] ?? $this->t('not available'),
+        '@ffmpeg' => $audioReadiness['ffmpeg'] ?? $this->t('not available'),
+      ]),
+      '#attributes' => ['class' => [$audioReady ? 'color-success' : 'color-warning']],
     ];
     if ($youtube_key_available && $gemini_key_available && $ai_storyboard) {
       $form['youtube_reference']['extract_transcript'] = [
@@ -138,7 +149,8 @@ final class StoryboardForm extends FormBase {
         '#value' => $this->t('Extract Source Audio'),
         '#submit' => ['::extractYoutubeSourceAudio'],
         '#limit_validation_errors' => [],
-        '#description' => $this->t('Downloads an MP3 audio-only copy of the public YouTube reference and saves it to Script Source Audio. Requires yt-dlp and FFmpeg on the server.'),
+        '#disabled' => !$audioReady,
+        '#description' => $this->t('Downloads an MP3 audio-only copy of the YouTube reference and saves it to Script Source Audio. The installed tool versions are shown above.'),
       ];
     }
     $sourceAudio = $ai_storyboard?->hasField('script_source_audio') ? $ai_storyboard->get('script_source_audio')->entity : NULL;
