@@ -75,7 +75,7 @@ final class StoryboardForm extends FormBase {
       ];
     }
     $form['#attached']['library'][] = 'ai_storyboard/workspace';
-    $form['project'] = ['#type' => 'details', '#title' => $this->t('Project and script'), '#open' => $ai_storyboard === NULL];
+    $form['project'] = ['#type' => 'details', '#title' => $this->t('Project and script'), '#open' => FALSE];
     $form['project']['title'] = ['#type' => 'textfield', '#title' => $this->t('Title'), '#required' => TRUE, '#maxlength' => 255, '#default_value' => $ai_storyboard?->label(), '#description' => $this->t('The machine name is used to generate directories and filenames.')];
     $form['project']['machine_name'] = [
       '#type' => 'machine_name',
@@ -93,7 +93,7 @@ final class StoryboardForm extends FormBase {
     $form['youtube_reference'] = [
       '#type' => 'details',
       '#title' => $this->t('YouTube reference'),
-      '#open' => TRUE,
+      '#open' => FALSE,
       '#weight' => 5,
     ];
     $form['youtube_reference']['youtube_reference_url'] = [
@@ -418,7 +418,7 @@ final class StoryboardForm extends FormBase {
         $form['subtitle_preview'] = [
           '#type' => 'details',
           '#title' => $this->t('Generated subtitles (SRT)'),
-          '#open' => TRUE,
+          '#open' => FALSE,
           '#weight' => 11,
         ];
         $form['subtitle_preview']['text'] = [
@@ -1052,7 +1052,7 @@ final class StoryboardForm extends FormBase {
   private function buildWorkspace(array &$form, object $board): void {
     $sceneStorage = $this->entityTypeManager->getStorage('ai_storyboard_scene');
     $sceneIds = $sceneStorage->getQuery()->accessCheck(TRUE)->condition('storyboard_id', $board->id())->sort('scene_number')->execute();
-    $form['location_cards'] = ['#type' => 'details', '#title' => $this->t('Location Cards'), '#open' => TRUE, '#weight' => 17];
+    $form['location_cards'] = ['#type' => 'details', '#title' => $this->t('Location Cards'), '#open' => FALSE, '#weight' => 17];
     $form['location_cards']['grid'] = [
       '#type' => 'container',
       '#attributes' => ['class' => ['ai-storyboard-character-grid']],
@@ -1100,7 +1100,7 @@ final class StoryboardForm extends FormBase {
     if (!$locations) {
       $form['location_cards']['grid']['empty'] = ['#plain_text' => $this->t('No shared Locations are linked to these Scenes yet. Edit a Scene to select a reusable Location, then generate Location Cards.')];
     }
-    $form['scene_cards'] = ['#type' => 'details', '#title' => $this->t('Scene Cards'), '#open' => TRUE, '#weight' => 18];
+    $form['scene_cards'] = ['#type' => 'details', '#title' => $this->t('Scene Cards'), '#open' => FALSE, '#weight' => 18];
     $form['scene_cards']['grid'] = [
       '#type' => 'container',
       '#attributes' => ['class' => ['ai-storyboard-character-grid']],
@@ -1146,7 +1146,7 @@ final class StoryboardForm extends FormBase {
 
     $castStorage = $this->entityTypeManager->getStorage('ai_storyboard_cast');
     $castIds = $castStorage->getQuery()->accessCheck(TRUE)->condition('storyboard_id', $board->id())->sort('title')->execute();
-    $form['character_cards'] = ['#type' => 'details', '#title' => $this->t('Character Cards'), '#open' => TRUE, '#weight' => 19];
+    $form['character_cards'] = ['#type' => 'details', '#title' => $this->t('Character Cards'), '#open' => FALSE, '#weight' => 19];
     $form['character_cards']['grid'] = [
       '#type' => 'container',
       '#attributes' => ['class' => ['ai-storyboard-character-grid']],
@@ -1188,7 +1188,7 @@ final class StoryboardForm extends FormBase {
     $ids = $shot_storage->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->sort('position')->execute();
     $shots = $shot_storage->loadMultiple($ids);
     $total = 0.0;
-    $form['workspace'] = ['#type' => 'details', '#title' => $this->t('Scenes and Shots'), '#open' => TRUE, '#attributes' => ['class' => ['ai-storyboard-workspace']], '#weight' => 20];
+    $form['workspace'] = ['#type' => 'details', '#title' => $this->t('Scenes and Shots'), '#open' => FALSE, '#attributes' => ['class' => ['ai-storyboard-workspace']], '#weight' => 20];
     if (!$shots) {
       $form['workspace']['empty'] = ['#markup' => '<p>' . $this->t('No shots yet. Save the script, then rebuild its shot breakdown.') . '</p>'];
       return;
