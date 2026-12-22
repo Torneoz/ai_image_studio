@@ -198,6 +198,37 @@ final class StoryboardForm extends FormBase {
           '#attributes' => ['class' => ['ai-storyboard-project-actions__buttons']],
         ],
       ];
+      $latest_video = $ai_storyboard->get('last_rendered_video')->entity;
+      $form['last_rendered_video_output'] = [
+        '#type' => 'container',
+        '#weight' => 11,
+        '#attributes' => ['class' => ['ai-storyboard-last-rendered-video']],
+        'heading' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Last generated full MP4')],
+      ];
+      if ($latest_video) {
+        $latest_video_url = Url::fromRoute('ai_storyboard.last_rendered_video', ['ai_storyboard' => $ai_storyboard->id()]);
+        $form['last_rendered_video_output']['player'] = [
+          '#type' => 'html_tag',
+          '#tag' => 'video',
+          '#attributes' => [
+            'src' => $latest_video_url->toString(),
+            'controls' => TRUE,
+            'preload' => 'metadata',
+            'style' => 'display:block;max-width:100%;height:auto;',
+          ],
+        ];
+        $download_url = clone $latest_video_url;
+        $download_url->setOption('query', ['download' => 1]);
+        $form['last_rendered_video_output']['download'] = [
+          '#type' => 'link',
+          '#title' => $this->t('Download last generated MP4'),
+          '#url' => $download_url,
+          '#attributes' => ['class' => ['button']],
+        ];
+      }
+      else {
+        $form['last_rendered_video_output']['empty'] = ['#plain_text' => $this->t('No full MP4 has been generated for this project yet.')];
+      }
       $form['storyboard_actions']['buttons']['story'] = [
         '#type' => 'container',
         '#attributes' => ['class' => ['ai-storyboard-project-actions__row', 'ai-storyboard-project-actions__row--generate'], 'aria-label' => $this->t('Generate and rebuild actions')],

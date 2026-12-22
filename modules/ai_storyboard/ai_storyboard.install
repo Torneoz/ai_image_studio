@@ -89,6 +89,19 @@ function ai_storyboard_update_10021(): string {
   return 'Added generated Location Card images to shared Locations and migrated existing images.';
 }
 
+/** Adds a persistent reference to the latest rendered storyboard MP4. */
+function ai_storyboard_update_10022(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
+  $field = \Drupal\ai_storyboard\Entity\Storyboard::baseFieldDefinitions($type)['last_rendered_video'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+    'last_rendered_video',
+    'ai_storyboard',
+    'ai_storyboard',
+    $field,
+  );
+  return 'Added the last generated full MP4 reference to storyboard projects.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;

@@ -94,6 +94,10 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
       ->setDisplayOptions('form', ['type' => 'entity_reference_autocomplete', 'weight' => 9])
       ->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_entity_view', 'weight' => 9])
       ->setDisplayConfigurable('view', TRUE);
+    $fields['last_rendered_video'] = BaseFieldDefinition::create('entity_reference')
+      ->setLabel(new TranslatableMarkup('Last generated full MP4'))
+      ->setDescription(new TranslatableMarkup('The most recently rendered storyboard MP4.'))
+      ->setSetting('target_type', 'file');
     $fields['studio_session_id'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Image Studio session'))->setSetting('target_type', 'ai_image_studio_session');
     $fields['status'] = BaseFieldDefinition::create('list_string')->setLabel(new TranslatableMarkup('Status'))->setSettings(['allowed_values' => ['draft' => 'Draft', 'in_review' => 'In review', 'approved' => 'Approved']])->setDefaultValue('draft');
     $fields['created'] = BaseFieldDefinition::create('created')->setLabel(new TranslatableMarkup('Created'));

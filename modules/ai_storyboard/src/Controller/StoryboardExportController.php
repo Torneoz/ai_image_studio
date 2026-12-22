@@ -330,6 +330,27 @@ final class StoryboardExportController extends ControllerBase {
       return;
     }
     [$id, $token] = $results;
+    $board = \Drupal::entityTypeManager()->getStorage('ai_storyboard')->load($id);
+    $rendered_path = self::directory($token) . '/result.mp4';
+    if ($board && is_file($rendered_path)) {
+      try {
+        $directory = 'private://ai-storyboard-exports/' . $board->get('machine_name')->value;
+        $file_system = \Drupal::service('file_system');
+        $file_system->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
+        $uri = $directory . '/' . $board->get('machine_name')->value . '-latest.mp4';
+        $file_system->copy($rendered_path, $uri, \Drupal\Core\File\FileExists::Replace);
+        $files = \Drupal::entityTypeManager()->getStorage('file')->loadByProperties(['uri' => $uri]);
+        $file = reset($files);
+        if (!$file) {
+          $file = \Drupal\file\Entity\File::create(['uri' => $uri, 'filename' => basename($uri), 'status' => 1]);
+        }
+        $file->set('status', 1)->save();
+        $board->set('last_rendered_video', $file->id())->save();
+      }
+      catch (\Throwable $exception) {
+        \Drupal::logger('ai_storyboard')->error('Unable to persist last rendered MP4 for project @id: @error', ['@id' => $id, '@error' => $exception->getMessage()]);
+      }
+    }
     $url = \Drupal\Core\Url::fromRoute('ai_storyboard.rendered_video', ['ai_storyboard' => $id, 'token' => $token]);
     \Drupal::messenger()->addStatus(t('Export ready. <a href=":url">Download MP4</a> within 24 hours.', [':url' => $url->toString()]));
   }
@@ -342,6 +363,20 @@ final class StoryboardExportController extends ControllerBase {
     }
     $response = new BinaryFileResponse($path, 200, [], FALSE);
     $response->setContentDisposition('attachment', $this->projectFilename($ai_storyboard) . '-animatic.mp4');
+    $response->headers->set('Cache-Control', 'private, no-store');
+    return $response;
+  }
+
+  /** Serves the storyboard project's last generated full MP4. */
+  public function lastRenderedVideo(object $ai_storyboard): BinaryFileResponse {
+    $file = $ai_storyboard->get('last_rendered_video')->entity;
+    if (!$file || !is_file($file->getFileUri() ? \Drupal::service('file_system')->realpath($file->getFileUri()) : FALSE)) {
+      throw new NotFoundHttpException();
+    }
+    $path = \Drupal::service('file_system')->realpath($file->getFileUri());
+    $response = new BinaryFileResponse($path, 200, [], FALSE);
+    $disposition = \Drupal::request()->query->get('download') ? 'attachment' : 'inline';
+    $response->setContentDisposition($disposition, $file->getFilename());
     $response->headers->set('Cache-Control', 'private, no-store');
     return $response;
   }
