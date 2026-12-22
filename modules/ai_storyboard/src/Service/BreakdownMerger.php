@@ -196,9 +196,25 @@ final class BreakdownMerger {
       }
       $scene_id = (int) ($draft['existing_scene_id'] ?? 0);
       if ($scene_id && !isset($scenes[$scene_id])) {
-        throw new \UnexpectedValueException('The shot references a scene outside this project.');
+        // Models sometimes return a scene number where the entity ID belongs.
+        // Resolve that response only against scenes already in this project.
+        $number = (int) ($draft['scene_number'] ?? 0);
+        $scene = $scene_map[$number] ?? NULL;
+        if (!$scene && $number > 0) {
+          foreach ($scenes as $candidate) {
+            if ((int) $candidate->get('scene_number')->value === $number) {
+              $scene = $candidate;
+              break;
+            }
+          }
+        }
+        if (!$scene) {
+          throw new \UnexpectedValueException('The breakdown returned a scene ID outside this project and no matching local scene number.');
+        }
       }
-      $scene = $scene_id ? $scenes[$scene_id] : ($scene_map[(int) ($draft['scene_number'] ?? 0)] ?? NULL);
+      else {
+        $scene = $scene_id ? $scenes[$scene_id] : ($scene_map[(int) ($draft['scene_number'] ?? 0)] ?? NULL);
+      }
       if (!$scene && $new) {
         foreach ($scenes as $candidate) {
           if ($candidate->get('scene_number')->value == ($draft['scene_number'] ?? 1)) {

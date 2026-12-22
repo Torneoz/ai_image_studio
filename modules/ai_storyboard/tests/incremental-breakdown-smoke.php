@@ -45,6 +45,15 @@ try {
   $storage = $manager->getStorage('ai_storyboard_shot');
   $saved = $storage->loadUnchanged($shot->id());
   $check($saved->get('status')->value === 'approved' && $saved->get('video_turn_id')->target_id == $turn->id(), 'Unchanged shots retain approval and media');
+  $stats = $merger->merge($board, ['shots' => [[
+    'existing_shot_id' => (int) $shot->id(),
+    'existing_scene_id' => PHP_INT_MAX,
+    'scene_number' => 1,
+    'title' => 'Entrance',
+    'action' => 'Mira enters.',
+  ]]]);
+  $saved = $storage->loadUnchanged($shot->id());
+  $check($stats['unchanged'] === 1 && (int) $saved->get('scene_id')->target_id === (int) $scene->id(), 'A foreign scene ID safely resolves by scene number within this project');
   $stats = $merger->merge($board, ['shots' => [['existing_shot_id' => (int) $shot->id(), 'action' => 'Mira runs inside.', 'dialogue' => ' ']]]);
   $saved = $storage->loadUnchanged($shot->id());
   $check($stats['updated'] === 1 && $saved->get('action')->value === 'Mira runs inside.', 'Changed shot is updated in place');
