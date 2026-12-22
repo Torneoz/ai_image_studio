@@ -1135,6 +1135,7 @@ final class StoryboardForm extends FormBase {
       ];
       $card = &$form['workspace']['shot_' . $shot->id()];
       $body = $card['body'];
+      $characters_present = array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $shot->get('characters_present')->value) ?: [])));
       $card = [
         '#type' => 'details',
         '#title' => $this->t('@scene : Shot @shot : @title', ['@scene' => $scene_name, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]),
@@ -1159,6 +1160,12 @@ final class StoryboardForm extends FormBase {
           'render_prompt' => $body['render_prompt'],
           'review_media' => $body['review_media'],
           'action' => $body['action'], 'dialogue' => $body['dialogue'],
+          'characters_present' => [
+            '#theme' => 'item_list',
+            '#title' => $this->t('Characters visible in this shot'),
+            '#items' => $characters_present ?: [$this->t('None listed')],
+            '#attributes' => ['class' => ['ai-storyboard-shot__characters']],
+          ],
         ],
         'actions' => $body['links'],
       ];

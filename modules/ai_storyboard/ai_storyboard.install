@@ -102,6 +102,19 @@ function ai_storyboard_update_10022(): string {
   return 'Added the last generated full MP4 reference to storyboard projects.';
 }
 
+/** Adds the per-shot visible-character list. */
+function ai_storyboard_update_10023(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard_shot');
+  $field = \Drupal\ai_storyboard\Entity\StoryboardShot::baseFieldDefinitions($type)['characters_present'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+    'characters_present',
+    'ai_storyboard_shot',
+    'ai_storyboard_shot',
+    $field,
+  );
+  return 'Added per-shot visible-character lists.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;

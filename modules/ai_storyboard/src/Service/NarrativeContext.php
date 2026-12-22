@@ -64,14 +64,16 @@ final class NarrativeContext {
    */
   private function cast(object $shot): array {
     $scene = $this->scene($shot);
+    $visible = array_filter(array_map('trim', preg_split('/\R/u', (string) $shot->get('characters_present')->value) ?: []));
+    $visible_names = array_fill_keys(array_map(static fn(string $name): string => mb_strtolower($name), $visible), TRUE);
     $cast = [];
     foreach ($scene?->get('cast_ids')->referencedEntities() ?? [] as $member) {
-      if ($member->get('storyboard_id')->target_id == $shot->get('storyboard_id')->target_id) {
+      if ($member->get('storyboard_id')->target_id == $shot->get('storyboard_id')->target_id && (!$visible_names || isset($visible_names[mb_strtolower($member->label())]))) {
         $cast[$member->id()] = $member;
       }
     }
     $speaker = $shot->get('speaker_id')->entity;
-    if ($speaker && $speaker->get('storyboard_id')->target_id == $shot->get('storyboard_id')->target_id) {
+    if ($speaker && $speaker->get('storyboard_id')->target_id == $shot->get('storyboard_id')->target_id && (!$visible_names || isset($visible_names[mb_strtolower($speaker->label())]))) {
       $cast[$speaker->id()] = $speaker;
     }
     return $cast;
@@ -97,6 +99,10 @@ final class NarrativeContext {
           $parts[] = $label . ': ' . $value;
         }
       }
+    }
+    $visible_names = array_filter(array_map('trim', preg_split('/\R/u', (string) $shot->get('characters_present')->value) ?: []));
+    if ($visible_names) {
+      $parts[] = 'CHARACTERS VISIBLE IN THIS SHOT: ' . implode(', ', $visible_names) . '. Do not show other characters.';
     }
     foreach ($this->cast($shot) as $member) {
       $parts[] = 'CHARACTER: ' . $member->label();

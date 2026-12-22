@@ -66,6 +66,7 @@ final class ShotForm extends FormBase {
       'lighting' => ['textfield', $this->t('Lighting'), FALSE],
       'action' => ['textarea', $this->t('Action'), FALSE],
       'dialogue' => ['textarea', $this->t('Dialogue / voice-over'), FALSE],
+      'characters_present' => ['textarea', $this->t('Characters visible in this shot'), FALSE],
       'audio' => ['textarea', $this->t('Sound / music'), FALSE],
       'image_prompt' => ['textarea', $this->t('Image prompt'), TRUE],
       'continuity_notes' => ['textarea', $this->t('Continuity notes'), FALSE],
@@ -81,6 +82,7 @@ final class ShotForm extends FormBase {
       }
     }
     $form['dialogue']['#description'] = $this->t('Spoken lines for video generation. Include speaker names, language, and delivery, e.g. Lina (quietly): "Where am I?" Keep lines short enough for the clip duration. Spoken audio depends on model support.');
+    $form['characters_present']['#description'] = $this->t('One character name per line. Shot breakdown fills this from the characters visibly present in the shot.');
     $form['scene_number']['#description'] = $this->t('When a Scene is selected, its scene number is used automatically.');
     $form['audio']['#description'] = $this->t('Shot-specific sound effects, ambience, and music, included alongside the project audio prompt.');
     $form['status'] = ['#type' => 'select', '#title' => $this->t('Status'), '#options' => ['draft' => $this->t('Draft'), 'generated' => $this->t('Generated'), 'approved' => $this->t('Approved')], '#default_value' => $ai_storyboard_shot->get('status')->value];
@@ -92,7 +94,7 @@ final class ShotForm extends FormBase {
    * {@inheritdoc} */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $shot = $this->entityTypeManager->getStorage('ai_storyboard_shot')->load($form_state->get('shot_id'));
-    foreach (['title', 'position', 'scene_number', 'shot_number', 'duration', 'shot_size', 'camera_angle', 'camera_move', 'lens', 'lighting', 'action', 'dialogue', 'audio', 'image_prompt', 'continuity_notes', 'status', 'scene_id', 'speaker_id'] as $field) {
+    foreach (['title', 'position', 'scene_number', 'shot_number', 'duration', 'shot_size', 'camera_angle', 'camera_move', 'lens', 'lighting', 'action', 'dialogue', 'characters_present', 'audio', 'image_prompt', 'continuity_notes', 'status', 'scene_id', 'speaker_id'] as $field) {
       $shot->set($field, $form_state->getValue($field));
     }
     $shot->save();

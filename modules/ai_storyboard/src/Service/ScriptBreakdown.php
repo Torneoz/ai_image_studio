@@ -96,7 +96,7 @@ final class ScriptBreakdown {
       "SCRIPT:\n{$script}",
       'EXISTING PRODUCTION RECORDS (IDs are authoritative): ' . json_encode($existing, JSON_THROW_ON_ERROR),
     ]))]);
-    $input->setSystemPrompt('You are a meticulous film director and storyboard artist. Break the supplied script into visually distinct shots, preserving every story beat. Prefer purposeful coverage over arbitrary cuts. Return only the requested structured data. Image prompts must describe a single frozen frame and must not contain dialogue text, captions, or camera motion as visible action.');
+    $input->setSystemPrompt('You are a meticulous film director and storyboard artist. Break the supplied script into visually distinct shots, preserving every story beat. Prefer purposeful coverage over arbitrary cuts. For each shot, list only characters who are physically visible in that exact shot. Exclude off-screen speakers, characters merely mentioned, and characters elsewhere in the scene. Use names from the canonical character bible and do not invent characters. Return only the requested structured data. Image prompts must describe a single frozen frame and must not contain dialogue text, captions, or camera motion as visible action.');
     $input->setSystemPrompt($input->getSystemPrompt() . ' Always create substantive continuity_bible and character_bible strings, even when the supplied bibles are empty. Define consistent environments, props, lighting and visual character identities from the script. If no characters exist, explicitly state that and describe any recurring subjects. Never return empty bible fields.');
     $input->setSystemPrompt($input->getSystemPrompt() . ' When existing production records are supplied, return only new or materially changed scenes and shots. Preserve authored wording and production choices unless the updated script requires a change; do not paraphrase unchanged records. Use existing_scene_id and existing_shot_id from those records; use 0 only for genuinely new records. Never identify an existing record by its position alone. Keep existing scene numbers stable and allocate new scene numbers after the highest existing number. Position is the shot order in the complete updated storyboard, not the response array index; include existing shots whose positions must change. Empty arrays mean no changes. Return existing bibles verbatim unless changes are needed. Blank values mean preserve existing content, never deletion. Omitted existing shots and scenes will be retained, not deleted.');
     $input->setChatStructuredJsonSchema([
@@ -140,6 +140,11 @@ final class ScriptBreakdown {
                 'title' => ['type' => 'string'],
                 'action' => ['type' => 'string'],
                 'dialogue' => ['type' => 'string'],
+                'characters_present' => [
+                  'type' => 'array',
+                  'description' => 'Names of characters physically visible in this exact shot. Exclude off-screen speakers and characters only mentioned in dialogue or action.',
+                  'items' => ['type' => 'string'],
+                ],
                 'audio' => ['type' => 'string'],
                 'shot_size' => ['type' => 'string'],
                 'camera_angle' => ['type' => 'string'],
@@ -150,7 +155,7 @@ final class ScriptBreakdown {
                 'image_prompt' => ['type' => 'string'],
                 'continuity_notes' => ['type' => 'string'],
               ],
-              'required' => ['existing_shot_id', 'existing_scene_id', 'position', 'scene_number', 'shot_number', 'title', 'action', 'dialogue', 'audio', 'shot_size', 'camera_angle', 'camera_move', 'lens', 'lighting', 'duration', 'image_prompt', 'continuity_notes'],
+              'required' => ['existing_shot_id', 'existing_scene_id', 'position', 'scene_number', 'shot_number', 'title', 'action', 'dialogue', 'characters_present', 'audio', 'shot_size', 'camera_angle', 'camera_move', 'lens', 'lighting', 'duration', 'image_prompt', 'continuity_notes'],
             ],
           ],
         ],

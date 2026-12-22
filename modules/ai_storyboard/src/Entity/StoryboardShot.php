@@ -58,6 +58,7 @@ final class StoryboardShot extends ContentEntityBase {
     $fields['title'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Title'))->setRequired(TRUE)->setSetting('max_length', 255);
     $fields['action'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Action'));
     $fields['dialogue'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Dialogue / voice-over'));
+    $fields['characters_present'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Characters visible in shot'));
     $fields['audio'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Sound / music'));
     $fields['shot_size'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Shot size'))->setSetting('max_length', 80);
     $fields['camera_angle'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Camera angle'))->setSetting('max_length', 80);

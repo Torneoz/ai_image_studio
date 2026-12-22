@@ -13,7 +13,7 @@ use Drupal\Core\Database\Connection;
 final class BreakdownMerger {
 
   private const FIELDS = [
-    'title', 'action', 'dialogue', 'audio', 'shot_size', 'camera_angle',
+    'title', 'action', 'dialogue', 'characters_present', 'audio', 'shot_size', 'camera_angle',
     'camera_move', 'lens', 'lighting', 'duration', 'image_prompt', 'continuity_notes',
   ];
 
@@ -79,6 +79,24 @@ final class BreakdownMerger {
    * Ignores blank, invalid and unchanged values.
    */
   private function assign(object $entity, string $field, mixed $value): bool {
+    if ($field === 'characters_present') {
+      if (!is_array($value)) {
+        return FALSE;
+      }
+      $names = [];
+      foreach ($value as $name) {
+        if (is_scalar($name) && trim((string) $name) !== '') {
+          $name = trim((string) $name);
+          $names[mb_strtolower($name)] = $name;
+        }
+      }
+      $value = implode("\n", array_values($names));
+      if ((string) $entity->get($field)->value === $value) {
+        return FALSE;
+      }
+      $entity->set($field, $value);
+      return TRUE;
+    }
     if (!is_scalar($value) || trim((string) $value) === '') {
       return FALSE;
     }
