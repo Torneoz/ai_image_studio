@@ -63,6 +63,9 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
       ->setDescription(new TranslatableMarkup('The current saved ScriptWriter document used as this project’s script.'))
       ->setSetting('target_type', 'ai_storyboard_script');
     $fields['creative_brief'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Creative brief'));
+    $fields['youtube_reference_url'] = BaseFieldDefinition::create('string')
+      ->setLabel(new TranslatableMarkup('YouTube Reference URL'))
+      ->setSetting('max_length', 2048);
     $fields['after_prompt'] = BaseFieldDefinition::create('string_long')
       ->setLabel(new TranslatableMarkup('After prompt'))
       ->setDescription(new TranslatableMarkup('Instructions appended to every generated shot prompt.'));

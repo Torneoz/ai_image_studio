@@ -85,6 +85,22 @@ final class StoryboardForm extends FormBase {
       '#description' => $this->t('A unique project identifier using lowercase letters, numbers, and underscores. Used to generate directories and filenames.'),
     ];
     $form['project']['creative_brief'] = ['#type' => 'textarea', '#title' => $this->t('Creative brief'), '#rows' => 3, '#default_value' => $ai_storyboard?->get('creative_brief')->value, '#description' => $this->t('Audience, objective, tone, runtime, platform, and production constraints.')];
+    $form['project']['youtube_reference_url'] = [
+      '#type' => 'url',
+      '#title' => $this->t('YouTube Reference URL'),
+      '#default_value' => $ai_storyboard?->get('youtube_reference_url')->value,
+      '#description' => $this->t('Optional YouTube video to use as a project reference.'),
+    ];
+    $youtube_key = \Drupal::service('key.repository')->getKey('youtube_api');
+    $youtube_key_available = $youtube_key && trim((string) $youtube_key->getKeyValue()) !== '';
+    $form['project']['youtube_api_key_status'] = [
+      '#type' => 'item',
+      '#title' => $this->t('YouTube API key'),
+      '#plain_text' => $youtube_key_available
+        ? $this->t('Configured')
+        : $this->t('Not configured. Add a value to the YOUTUBE_API_KEY environment variable.'),
+      '#attributes' => ['class' => [$youtube_key_available ? 'color-success' : 'color-warning']],
+    ];
     $form['project']['script'] = ['#type' => 'textarea', '#title' => $this->t('Script'), '#required' => TRUE, '#rows' => 14, '#default_value' => $ai_storyboard?->get('script')->value];
     if ($ai_storyboard && $ai_storyboard->hasField('script_entity_id') && ($script_entity = $ai_storyboard->get('script_entity_id')->entity)) {
       $form['project']['script_writer_link'] = [
@@ -740,7 +756,7 @@ final class StoryboardForm extends FormBase {
     $board = $form_state->get('storyboard_id') ? $storage->load($form_state->get('storyboard_id')) : $storage->create(['uid' => $this->currentUser()->id()]);
     $input = $form_state->getUserInput();
     $project_input = is_array($input['project'] ?? NULL) ? $input['project'] : [];
-    $fields = ['title', 'creative_brief', 'script', 'visual_style', 'after_prompt', 'aspect_ratio', 'chat_model', 'image_model', 'status'];
+    $fields = ['title', 'creative_brief', 'youtube_reference_url', 'script', 'visual_style', 'after_prompt', 'aspect_ratio', 'chat_model', 'image_model', 'status'];
     if ($board->hasField('audio_media')) {
       $fields[] = 'audio_media';
     }

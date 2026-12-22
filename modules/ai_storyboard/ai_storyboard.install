@@ -115,6 +115,19 @@ function ai_storyboard_update_10023(): string {
   return 'Added per-shot visible-character lists.';
 }
 
+/** Adds the optional YouTube reference URL to storyboard projects. */
+function ai_storyboard_update_10024(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
+  $field = \Drupal\ai_storyboard\Entity\Storyboard::baseFieldDefinitions($type)['youtube_reference_url'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+    'youtube_reference_url',
+    'ai_storyboard',
+    'ai_storyboard',
+    $field,
+  );
+  return 'Added the YouTube reference URL field to storyboard projects.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;
