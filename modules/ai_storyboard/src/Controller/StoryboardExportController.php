@@ -153,6 +153,13 @@ final class StoryboardExportController extends ControllerBase {
     $id = $ai_storyboard->id();
     $token = bin2hex(random_bytes(16));
     $durationMode = \Drupal::request()->query->get('duration') === 'audio' ? 'audio' : 'visual';
+    if ($durationMode === 'audio' && !$this->storyboardAudioPath($ai_storyboard)) {
+      // Narration-duration exports use the optional storyboard soundtrack as
+      // their timing reference. Without it, export the existing shots at
+      // their visual durations instead of failing the whole batch.
+      $durationMode = 'visual';
+      \Drupal::messenger()->addWarning($this->t('No storyboard audio is attached. The MP4 will use visual shot durations.'));
+    }
     batch_set([
       'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
       'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode]]],
