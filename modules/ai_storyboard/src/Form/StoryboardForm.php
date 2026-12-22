@@ -85,7 +85,13 @@ final class StoryboardForm extends FormBase {
       '#description' => $this->t('A unique project identifier using lowercase letters, numbers, and underscores. Used to generate directories and filenames.'),
     ];
     $form['project']['creative_brief'] = ['#type' => 'textarea', '#title' => $this->t('Creative brief'), '#rows' => 3, '#default_value' => $ai_storyboard?->get('creative_brief')->value, '#description' => $this->t('Audience, objective, tone, runtime, platform, and production constraints.')];
-    $form['project']['youtube_reference_url'] = [
+    $form['youtube_reference'] = [
+      '#type' => 'details',
+      '#title' => $this->t('YouTube reference'),
+      '#open' => TRUE,
+      '#weight' => 5,
+    ];
+    $form['youtube_reference']['youtube_reference_url'] = [
       '#type' => 'url',
       '#title' => $this->t('YouTube Reference URL'),
       '#default_value' => $ai_storyboard?->get('youtube_reference_url')->value,
@@ -93,10 +99,10 @@ final class StoryboardForm extends FormBase {
     ];
     $youtube_key = \Drupal::service('key.repository')->getKey('youtube_api');
     $youtube_key_available = $youtube_key && trim((string) $youtube_key->getKeyValue()) !== '';
-    $form['project']['youtube_api_key_status'] = [
+    $form['youtube_reference']['youtube_api_key_status'] = [
       '#type' => 'item',
       '#title' => $this->t('YouTube API key'),
-      '#plain_text' => $youtube_key_available
+      '#markup' => $youtube_key_available
         ? $this->t('Configured')
         : $this->t('Not configured. Add a value to the YOUTUBE_API_KEY environment variable.'),
       '#attributes' => ['class' => [$youtube_key_available ? 'color-success' : 'color-warning']],
@@ -761,9 +767,11 @@ final class StoryboardForm extends FormBase {
       $fields[] = 'audio_media';
     }
     foreach ($fields as $field) {
-      $value = $form_state->getValue(['project', $field])
+      $value = ($field === 'youtube_reference_url' ? $form_state->getValue(['youtube_reference', $field]) : NULL)
+        ?? $form_state->getValue(['project', $field])
         ?? $form_state->getValue($field)
         ?? $project_input[$field]
+        ?? (is_array($input['youtube_reference'] ?? NULL) ? ($input['youtube_reference'][$field] ?? NULL) : NULL)
         ?? NULL;
       if ($value !== NULL) {
         $board->set($field, $value);
