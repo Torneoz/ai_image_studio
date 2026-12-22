@@ -21,7 +21,7 @@ $create = static function (string $type, array $values) use ($manager, &$tags): 
   return $entity;
 };
 try {
-  $board = $create('ai_storyboard', ['title' => 'Incremental fixture', 'uid' => 1, 'continuity_bible' => 'Stone hall.', 'character_bible' => 'Mira wears blue.']);
+  $board = $create('ai_storyboard', ['title' => 'Incremental fixture', 'uid' => 1, 'script' => 'Mira enters the stone hall.', 'continuity_bible' => 'Stone hall.', 'character_bible' => 'Mira wears blue.']);
   $scene = $create('ai_storyboard_scene', ['storyboard_id' => $board->id(), 'scene_number' => 1, 'title' => 'Arrival', 'action' => 'Mira enters.', 'conditions' => 'Night']);
   $session = $create('ai_image_studio_session', ['title' => 'Merge fixture', 'uid' => 1]);
   $turn = $create('ai_image_studio_turn', ['session_id' => $session->id(), 'prompt' => 'Fixture only', 'status' => 'completed']);
@@ -76,11 +76,21 @@ try {
   $stats = $merger->merge($board, ['scenes' => [['existing_scene_id' => (int) $scene->id(), 'scene_number' => 1, 'conditions' => 'Morning']]]);
   $check($manager->getStorage('ai_storyboard_scene')->loadUnchanged($scene->id())->get('conditions')->value === 'Morning', 'Changed scene fields update in place');
   $check($storage->loadUnchanged($omitted->id())->get('status')->value === 'draft', 'Scene changes mark affected existing shots for review');
+  $cast = $create('ai_storyboard_cast', ['title' => 'Mira', 'storyboard_id' => $board->id()]);
+  $location = $create('ai_storyboard_location', ['title' => 'Stone Hall', 'bible' => 'A cold stone corridor.']);
+  $counts = $merger->clearProjectComponents((int) $board->id());
+  $check($counts === ['shots' => 3, 'scenes' => 1, 'characters' => 1], 'Full rebuild reset clears project shots, scenes and cast');
+  $check(!$storage->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->count()->execute(), 'Full rebuild reset removes all project shots');
+  $check(!$manager->getStorage('ai_storyboard_scene')->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->count()->execute(), 'Full rebuild reset removes all project scenes and their location assignments');
+  $check(!$manager->getStorage('ai_storyboard_cast')->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->count()->execute(), 'Full rebuild reset removes project character cards');
+  $savedBoard = $manager->getStorage('ai_storyboard')->loadUnchanged($board->id());
+  $check($savedBoard->get('script')->value === 'Mira enters the stone hall.', 'Full rebuild reset preserves the saved Script');
+  $check($manager->getStorage('ai_storyboard_location')->loadUnchanged($location->id()) !== NULL, 'Full rebuild reset preserves shared Location library entries');
 }
 finally {
   $transaction->rollBack();
   \Drupal\Core\Cache\Cache::invalidateTags(array_unique($tags));
-  foreach (['ai_storyboard', 'ai_storyboard_scene', 'ai_storyboard_shot', 'ai_image_studio_session', 'ai_image_studio_turn'] as $type) {
+  foreach (['ai_storyboard', 'ai_storyboard_scene', 'ai_storyboard_shot', 'ai_storyboard_cast', 'ai_storyboard_location', 'ai_image_studio_session', 'ai_image_studio_turn'] as $type) {
     $manager->getStorage($type)->resetCache();
   }
 }

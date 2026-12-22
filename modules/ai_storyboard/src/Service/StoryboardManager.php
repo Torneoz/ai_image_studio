@@ -35,6 +35,11 @@ final class StoryboardManager {
     return $this->merger->merge($storyboard, $breakdown);
   }
 
+  /** Clears project-owned Scenes, Shots and Character Cards for a rebuild. */
+  public function clearProjectComponents(object $storyboard): array {
+    return $this->merger->clearProjectComponents((int) $storyboard->id());
+  }
+
   /**
    * Prepares a session using the project machine name for generated assets.
    */

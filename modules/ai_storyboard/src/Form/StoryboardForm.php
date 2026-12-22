@@ -859,7 +859,7 @@ final class StoryboardForm extends FormBase {
       }
     }
     $board->save();
-    $this->runBreakdown($board, $form_state);
+    $this->runBreakdown($board, $form_state, TRUE);
   }
 
   /** Generates and displays the current saved SRT subtitle text. */
@@ -980,7 +980,7 @@ final class StoryboardForm extends FormBase {
   /**
    *
    */
-  private function runBreakdown(object $board, FormStateInterface $form_state): void {
+  private function runBreakdown(object $board, FormStateInterface $form_state, bool $clearExisting = FALSE): void {
     if (trim((string) $board->get('script')->value) === '') {
       $this->messenger()->addError($this->t('Add a script before rebuilding shots.'));
       $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $board->id()]);
@@ -1008,9 +1008,26 @@ final class StoryboardForm extends FormBase {
       $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $board->id()]);
       return;
     }
+    $cleared = ['shots' => 0, 'scenes' => 0, 'characters' => 0];
+    if ($clearExisting) {
+      try {
+        $cleared = $this->manager->clearProjectComponents($board);
+      }
+      catch (\Throwable $exception) {
+        $this->messenger()->addError($this->t('Existing project components could not be cleared, so the rebuild was not queued: @error', ['@error' => $exception->getMessage()]));
+        $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $board->id()]);
+        return;
+      }
+    }
     $state->set($board->id(), [
       'status' => 'queued',
-      'message' => (string) $this->t('Queued: generating shots and continuity bibles. This page refreshes automatically.'),
+      'message' => (string) ($clearExisting
+        ? $this->t('Cleared @scenes Scenes, @shots Shots, and @characters Character Cards. Queued a fresh breakdown. This page refreshes automatically.', [
+          '@scenes' => $cleared['scenes'],
+          '@shots' => $cleared['shots'],
+          '@characters' => $cleared['characters'],
+        ])
+        : $this->t('Queued: generating shots and continuity bibles. This page refreshes automatically.')),
       'queued_at' => $now,
     ]);
     \Drupal::queue('ai_storyboard_breakdown')->createItem(['storyboard_id' => (int) $board->id()]);
@@ -1019,7 +1036,13 @@ final class StoryboardForm extends FormBase {
       'status' => 'queued',
       'model' => $model_option,
     ], ['ai_image_studio', 'ai_storyboard']);
-    $this->messenger()->addStatus($this->t('Script breakdown queued. Your project has been saved.'));
+    $this->messenger()->addStatus($clearExisting
+      ? $this->t('Cleared @scenes Scenes, @shots Shots, and @characters Character Cards, and removed their project Location assignments. Your saved Script, bibles, audio, and shared Location and Character library records were kept. A fresh breakdown is queued.', [
+        '@scenes' => $cleared['scenes'],
+        '@shots' => $cleared['shots'],
+        '@characters' => $cleared['characters'],
+      ])
+      : $this->t('Script breakdown queued. Your project has been saved.'));
     $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $board->id()]);
   }
 

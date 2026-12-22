@@ -56,6 +56,36 @@ final class BreakdownMerger {
     return $result;
   }
 
+  /** Clears project-owned breakdown entities before a full rebuild. */
+  public function clearProjectComponents(int $project): array {
+    $transaction = $this->database->startTransaction();
+    $counts = ['shots' => 0, 'scenes' => 0, 'characters' => 0];
+    try {
+      foreach ([
+        'ai_storyboard_shot' => 'shots',
+        'ai_storyboard_scene' => 'scenes',
+        'ai_storyboard_cast' => 'characters',
+      ] as $type => $count_key) {
+        $storage = $this->manager->getStorage($type);
+        $ids = $storage->getQuery()->accessCheck(FALSE)
+          ->condition('storyboard_id', $project)
+          ->execute();
+        $counts[$count_key] = count($ids);
+        if ($ids) {
+          $storage->delete($storage->loadMultiple($ids));
+        }
+      }
+      return $counts;
+    }
+    catch (\Throwable $exception) {
+      $transaction->rollBack();
+      foreach (['ai_storyboard_scene', 'ai_storyboard_shot', 'ai_storyboard_cast'] as $type) {
+        $this->manager->getStorage($type)->resetCache();
+      }
+      throw $exception;
+    }
+  }
+
   /**
    * Matches scoped IDs, with unique titles as a legacy fallback.
    */
