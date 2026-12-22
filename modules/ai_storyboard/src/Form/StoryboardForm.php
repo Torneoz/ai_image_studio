@@ -200,10 +200,11 @@ final class StoryboardForm extends FormBase {
       ];
       $latest_video = $ai_storyboard->get('last_rendered_video')->entity;
       $form['last_rendered_video_output'] = [
-        '#type' => 'container',
+        '#type' => 'details',
+        '#title' => $this->t('Last generated full MP4'),
+        '#open' => FALSE,
         '#weight' => 11,
         '#attributes' => ['class' => ['ai-storyboard-last-rendered-video']],
-        'heading' => ['#type' => 'html_tag', '#tag' => 'h3', '#value' => $this->t('Last generated full MP4')],
       ];
       if ($latest_video) {
         $latest_video_url = Url::fromRoute('ai_storyboard.last_rendered_video', ['ai_storyboard' => $ai_storyboard->id()]);
