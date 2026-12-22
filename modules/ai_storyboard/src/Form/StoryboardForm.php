@@ -1014,6 +1014,7 @@ final class StoryboardForm extends FormBase {
     }
     foreach ($shots as $shot) {
       $total += (float) $shot->get('duration')->value;
+      $scene_name = $shot->get('scene_id')->entity?->label() ?: $this->t('Scene @number', ['@number' => $shot->get('scene_number')->value]);
       $turn = $shot->get('studio_turn_id')->entity;
       $image = $turn?->get('image')->entity;
       $video_turn = $shot->get('video_turn_id')->entity;
@@ -1078,7 +1079,7 @@ final class StoryboardForm extends FormBase {
         'body' => [
           '#type' => 'container',
           '#attributes' => ['class' => ['ai-storyboard-shot__body']],
-          'heading' => ['#markup' => '<h3>' . $this->t('Scene @scene · Shot @shot — @title', ['@scene' => $shot->get('scene_number')->value, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]) . '</h3>'],
+          'heading' => ['#markup' => '<h3>' . $this->t('@scene : Shot @shot : @title', ['@scene' => $scene_name, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]) . '</h3>'],
           'technical' => ['#markup' => '<p class="ai-storyboard-shot__technical">' . implode(' · ', array_filter([$shot->get('shot_size')->value, $shot->get('camera_angle')->value, $shot->get('camera_move')->value, $shot->get('lens')->value, $shot->get('duration')->value . 's'])) . '</p>'],
           'render_feedback' => $render_feedback,
           'render_prompt' => $prompt_summary !== '' ? [
@@ -1138,7 +1139,7 @@ final class StoryboardForm extends FormBase {
       $body = $card['body'];
       $card = [
         '#type' => 'details',
-        '#title' => $this->t('Scene @scene · Shot @shot — @title', ['@scene' => $shot->get('scene_number')->value, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]),
+        '#title' => $this->t('@scene : Shot @shot : @title', ['@scene' => $scene_name, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]),
         '#open' => TRUE,
         '#attributes' => ['class' => ['ai-storyboard-shot']],
         'header' => [
