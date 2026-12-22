@@ -158,7 +158,12 @@ final class StoryboardExportController extends ControllerBase {
       'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
-    return batch_process($ai_storyboard->toUrl());
+    // The export itself uses only saved shot media and FFmpeg. Mark the
+    // storyboard return page so it can avoid live provider model discovery,
+    // which is unrelated to the export and can fail when a provider is down.
+    $redirect = $ai_storyboard->toUrl();
+    $redirect->setOption('query', ['skip_model_discovery' => 1]);
+    return batch_process($redirect);
   }
 
   private static function directory(string $token): string {

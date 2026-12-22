@@ -224,8 +224,19 @@ final class StoryboardForm extends FormBase {
     ];
     $form['project']['aspect_ratio'] = ['#type' => 'select', '#title' => $this->t('Aspect ratio'), '#options' => ['16:9' => '16:9 landscape', '9:16' => '9:16 portrait', '1:1' => '1:1 square', '4:3' => '4:3 classic', '2.39:1' => '2.39:1 anamorphic'], '#default_value' => $ai_storyboard?->get('aspect_ratio')->value ?? '16:9'];
     $form['project']['skip_moderation'] = ['#type' => 'checkbox', '#title' => $this->t('Skip provider moderation pre-check'), '#default_value' => (bool) $ai_storyboard?->get('skip_moderation')->value, '#description' => $this->t('Applies where the OpenAI provider supports skipping its local pre-check. Provider-side safeguards remain active.')];
-    $chat_options = $this->breakdown->getModelOptions();
-    $image_options = $this->imageGenerator->getModelOptions('text_to_image');
+    // MP4 exports return here after rendering existing shot media. Provider
+    // model discovery is unnecessary on that request and can fail due to
+    // provider outages or exhausted credits, even though export succeeded.
+    if (\Drupal::request()->query->getBoolean('skip_model_discovery')) {
+      $chat_model = (string) ($ai_storyboard?->get('chat_model')->value ?? '');
+      $image_model = (string) ($ai_storyboard?->get('image_model')->value ?? '');
+      $chat_options = $chat_model === '' ? [] : [$chat_model => $this->modelOptionLabel($chat_model)];
+      $image_options = $image_model === '' ? [] : [$image_model => $this->modelOptionLabel($image_model)];
+    }
+    else {
+      $chat_options = $this->breakdown->getModelOptions();
+      $image_options = $this->imageGenerator->getModelOptions('text_to_image');
+    }
     $form['project']['max_prompt_length'] = [
       '#type' => 'number', '#title' => $this->t('Maximum media prompt length'),
       '#min' => 100, '#required' => TRUE,
@@ -534,6 +545,12 @@ final class StoryboardForm extends FormBase {
     }
     $form['#cache']['max-age'] = 0;
     return $form;
+  }
+
+  /** Creates a readable label for a saved provider/model option. */
+  private function modelOptionLabel(string $option): string {
+    $parts = explode('__', $option, 2);
+    return count($parts) === 2 ? $parts[0] . ' - ' . $parts[1] : $option;
   }
 
   /**
