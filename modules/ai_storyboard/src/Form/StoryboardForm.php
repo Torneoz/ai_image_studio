@@ -1021,6 +1021,7 @@ final class StoryboardForm extends FormBase {
       $video = $video_turn?->get('video')->entity;
       $poster = $video_turn?->get('source_file_id')->entity ?? $image;
       $render_feedback = [];
+      $prompt = trim((string) $shot->get('image_prompt')->value);
       if ($turn) {
         $provider_metadata = (array) ($turn->get('provider_metadata')->first()?->getValue() ?? []);
         $settings = (array) ($turn->get('generation_settings')->first()?->getValue() ?? []);
@@ -1042,11 +1043,7 @@ final class StoryboardForm extends FormBase {
           $this->t('Model: @model', ['@model' => $model]),
           $this->t('Cost: @cost', ['@cost' => $cost_value]),
         ];
-        $prompt = trim((string) $turn->get('prompt')->value);
-        $prompt_summary = mb_substr($prompt, 0, 320);
-        if (mb_strlen($prompt) > 320) {
-          $prompt_summary .= '…';
-        }
+        $prompt = trim((string) $turn->get('prompt')->value) ?: $prompt;
         $duration_ms = (int) $turn->get('duration_ms')->value;
         if ($duration_ms > 0) {
           $render_values[] = $this->t('Render time: @seconds s', ['@seconds' => number_format($duration_ms / 1000, 1)]);
@@ -1082,11 +1079,12 @@ final class StoryboardForm extends FormBase {
           'heading' => ['#markup' => '<h3>' . $this->t('@scene : Shot @shot : @title', ['@scene' => $scene_name, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]) . '</h3>'],
           'technical' => ['#markup' => '<p class="ai-storyboard-shot__technical">' . implode(' · ', array_filter([$shot->get('shot_size')->value, $shot->get('camera_angle')->value, $shot->get('camera_move')->value, $shot->get('lens')->value, $shot->get('duration')->value . 's'])) . '</p>'],
           'render_feedback' => $render_feedback,
-          'render_prompt' => $prompt_summary !== '' ? [
+          'render_prompt' => $prompt !== '' ? [
             '#type' => 'details',
-            '#title' => $this->t('Prompt used for this render'),
+            '#title' => $turn && trim((string) $turn->get('prompt')->value) !== '' ? $this->t('Prompt used for this render') : $this->t('Prompt for this shot'),
+            '#open' => FALSE,
             '#attributes' => ['class' => ['ai-storyboard-shot__render-prompt']],
-            'text' => ['#plain_text' => $prompt_summary],
+            'text' => ['#plain_text' => $prompt],
           ] : [],
           'review_media' => [
             '#type' => 'html_tag',
