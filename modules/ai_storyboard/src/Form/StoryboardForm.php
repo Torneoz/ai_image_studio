@@ -1007,7 +1007,7 @@ final class StoryboardForm extends FormBase {
     $ids = $shot_storage->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->sort('position')->execute();
     $shots = $shot_storage->loadMultiple($ids);
     $total = 0.0;
-    $form['workspace'] = ['#type' => 'details', '#title' => $this->t('Shots'), '#open' => TRUE, '#attributes' => ['class' => ['ai-storyboard-workspace']], '#weight' => 20];
+    $form['workspace'] = ['#type' => 'details', '#title' => $this->t('Scenes and Shots'), '#open' => TRUE, '#attributes' => ['class' => ['ai-storyboard-workspace']], '#weight' => 20];
     if (!$shots) {
       $form['workspace']['empty'] = ['#markup' => '<p>' . $this->t('No shots yet. Save the script, then rebuild its shot breakdown.') . '</p>'];
       return;
@@ -1180,7 +1180,7 @@ final class StoryboardForm extends FormBase {
       }
       unset($card);
     }
-    $form['workspace']['#title'] = $this->t('Shots — @shots · @seconds seconds estimated runtime', ['@shots' => $this->formatPlural(count($shots), '1 shot', '@count shots'), '@seconds' => round($total, 1)]);
+    $form['workspace']['#title'] = $this->t('Scenes and Shots — @shots · @seconds seconds estimated runtime', ['@shots' => $this->formatPlural(count($shots), '1 shot', '@count shots'), '@seconds' => round($total, 1)]);
   }
 
 }
