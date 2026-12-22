@@ -508,6 +508,33 @@ final class StoryboardForm extends FormBase {
     $form_state->setRebuild();
   }
 
+  /** Generates or regenerates the portrait for one saved project character. */
+  public function generateCharacterCardImage(array &$form, FormStateInterface $form_state): void {
+    $trigger = $form_state->getTriggeringElement();
+    $card_id = (int) ($trigger['#character_card_id'] ?? 0);
+    $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
+    $card = $this->entityTypeManager->getStorage('ai_storyboard_cast')->load($card_id);
+    if (!$board || !$card || (int) $card->get('storyboard_id')->target_id !== (int) $board->id() || !$board->access('update') || !$card->access('update')) {
+      $this->messenger()->addError($this->t('You cannot generate an image for this character.'));
+      $form_state->setRebuild();
+      return;
+    }
+    try {
+      $turn = $this->manager->generateCharacterPortrait($board, $card);
+      if ($turn->get('status')->value === 'completed' && $turn->get('image')->entity) {
+        $this->messenger()->addStatus($this->t('Character image generated for @name.', ['@name' => $card->label()]));
+      }
+      else {
+        $error = trim((string) $turn->get('error_message')->value) ?: $this->t('The provider did not return an image.');
+        $this->messenger()->addError($this->t('Character image generation failed for @name: @error', ['@name' => $card->label(), '@error' => $error]));
+      }
+    }
+    catch (\Throwable $exception) {
+      $this->messenger()->addError($this->t('Character image generation failed for @name: @error', ['@name' => $card->label(), '@error' => $exception->getMessage()]));
+    }
+    $form_state->setRebuild();
+  }
+
   /** Generates one representative sample image for each saved Scene. */
   public function generateSceneCards(array &$form, FormStateInterface $form_state): void {
     $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
@@ -919,6 +946,15 @@ final class StoryboardForm extends FormBase {
         'bible' => ['#plain_text' => $bible],
         'voice' => ['#plain_text' => (string) $card->get('voice_snapshot')->value],
         'edit' => $card->toLink($this->t('Edit character'), 'edit-form')->toRenderable(),
+      ];
+      $form['character_cards']['grid']['card_' . $card->id()]['generate_image'] = [
+        '#type' => 'submit',
+        '#value' => $card->get('reference_snapshot')->isEmpty() ? $this->t('Generate image') : $this->t('Regenerate image'),
+        '#submit' => ['::generateCharacterCardImage'],
+        '#limit_validation_errors' => [],
+        '#character_card_id' => (int) $card->id(),
+        '#access' => $card->access('update') && $board->access('update'),
+        '#attributes' => ['class' => ['button']],
       ];
       foreach ($card->get('reference_snapshot')->referencedEntities() as $file) {
         $form['character_cards']['grid']['card_' . $card->id()]['portrait_' . $file->id()] = [
