@@ -131,7 +131,7 @@ function ai_storyboard_update_10024(): string {
 /** Adds source-audio storage for storyboard projects. */
 function ai_storyboard_update_10025(): string {
   $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
-  $field = Storyboard::baseFieldDefinitions($type)['script_source_audio'];
+  $field = \Drupal\ai_storyboard\Entity\Storyboard::baseFieldDefinitions($type)['script_source_audio'];
   \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
     'script_source_audio',
     'ai_storyboard',
