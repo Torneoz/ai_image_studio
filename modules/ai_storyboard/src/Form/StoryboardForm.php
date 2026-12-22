@@ -102,6 +102,8 @@ final class StoryboardForm extends FormBase {
     ];
     $youtube_key = \Drupal::service('key.repository')->getKey('youtube_api');
     $youtube_key_available = $youtube_key && trim((string) $youtube_key->getKeyValue()) !== '';
+    $gemini_key = \Drupal::service('key.repository')->getKey('google_gemini_api_key');
+    $gemini_key_available = $gemini_key && trim((string) $gemini_key->getKeyValue()) !== '';
     $form['youtube_reference']['youtube_api_key_status'] = [
       '#type' => 'item',
       '#title' => $this->t('YouTube API key'),
@@ -110,14 +112,22 @@ final class StoryboardForm extends FormBase {
         : $this->t('Not configured. Add a value to the YOUTUBE_API_KEY environment variable.'),
       '#attributes' => ['class' => [$youtube_key_available ? 'color-success' : 'color-warning']],
     ];
-    if ($youtube_key_available && $ai_storyboard) {
+    $form['youtube_reference']['gemini_api_key_status'] = [
+      '#type' => 'item',
+      '#title' => $this->t('Gemini API key for full transcription'),
+      '#markup' => $gemini_key_available
+        ? $this->t('Configured')
+        : $this->t('Not configured. Add a value to the Gemini API key configuration.'),
+      '#attributes' => ['class' => [$gemini_key_available ? 'color-success' : 'color-warning']],
+    ];
+    if ($youtube_key_available && $gemini_key_available && $ai_storyboard) {
       $form['youtube_reference']['extract_transcript'] = [
         '#type' => 'submit',
         '#value' => $this->t('Extract YouTube transcript'),
         '#submit' => ['::extractYoutubeTranscript'],
         '#limit_validation_errors' => [],
         '#access' => $ai_storyboard->access('update'),
-        '#description' => $this->t('Replaces the Script field with publicly accessible captions from this video. The API key validates public video metadata but does not grant access to restricted caption tracks.'),
+        '#description' => $this->t('Transcribes the audio of the public YouTube video and replaces the Script field with the complete transcript. This uses Gemini video transcription rather than YouTube captions.'),
       ];
     }
     $form['project']['script'] = ['#type' => 'textarea', '#title' => $this->t('Script'), '#required' => TRUE, '#rows' => 14, '#default_value' => $ai_storyboard?->get('script')->value];
@@ -495,9 +505,7 @@ final class StoryboardForm extends FormBase {
     }
   }
 
-  /**
-   * Saves without replacing existing shots. */
-  /** Extracts public YouTube captions and replaces the saved project script. */
+  /** Transcribes a YouTube video and replaces the saved project script. */
   public function extractYoutubeTranscript(array &$form, FormStateInterface $form_state): void {
     $id = (int) $form_state->get('storyboard_id');
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
