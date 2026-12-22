@@ -153,24 +153,30 @@ final class StoryboardForm extends FormBase {
         '#description' => $this->t('Downloads an MP3 audio-only copy of the YouTube reference and saves it to Script Source Audio. The installed tool versions are shown above.'),
       ];
     }
+    $form['project']['audio'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Audio'),
+      '#open' => FALSE,
+      '#weight' => 8,
+    ];
     $sourceAudio = $ai_storyboard?->hasField('script_source_audio') ? $ai_storyboard->get('script_source_audio')->entity : NULL;
     if ($sourceAudio) {
       $audioUrl = $this->fileUrlGenerator->generateString($sourceAudio->getFileUri());
-      $form['project']['script_source_audio'] = [
+      $form['project']['audio']['script_source_audio'] = [
         '#type' => 'item',
         '#title' => $this->t('Script Source Audio'),
         '#markup' => Markup::create('<audio controls preload="metadata" src="' . Html::escape($audioUrl) . '"></audio>'),
-        '#weight' => 8,
+        '#weight' => 1,
       ];
     }
     else {
-      $form['project']['script_source_audio'] = [
+      $form['project']['audio']['script_source_audio'] = [
         '#type' => 'item',
         '#title' => $this->t('Script Source Audio'),
         '#plain_text' => $ai_storyboard?->hasField('script_source_audio')
           ? $this->t('No source audio extracted yet.')
           : $this->t('Run pending database updates to enable the Script Source Audio field.'),
-        '#weight' => 8,
+        '#weight' => 1,
       ];
     }
     $form['project']['script'] = ['#type' => 'textarea', '#title' => $this->t('Script'), '#required' => TRUE, '#rows' => 14, '#default_value' => $ai_storyboard?->get('script')->value];
@@ -190,22 +196,22 @@ final class StoryboardForm extends FormBase {
     }
     if ($ai_storyboard === NULL || $ai_storyboard->hasField('audio_media')) {
       $audio_media = $ai_storyboard?->hasField('audio_media') ? $ai_storyboard->get('audio_media')->entity : NULL;
-      $form['project']['audio_media'] = [
+      $form['project']['audio']['audio_media'] = [
         '#type' => 'entity_autocomplete',
         '#title' => $this->t('Audio media'),
         '#target_type' => 'media',
         '#selection_settings' => ['target_bundles' => ['audio']],
         '#default_value' => $audio_media,
         '#description' => $this->t('Select an Audio item from the Media Library to associate it with this storyboard project.'),
-        '#weight' => 9,
+        '#weight' => 0,
       ];
     }
     else {
-      $form['project']['audio_media_update'] = [
+      $form['project']['audio']['audio_media_update'] = [
         '#type' => 'item',
         '#title' => $this->t('Audio media'),
         '#plain_text' => $this->t('Run pending database updates to enable the Audio media reference.'),
-        '#weight' => 9,
+        '#weight' => 0,
       ];
     }
     $form['project']['visual_style'] = ['#type' => 'textfield', '#title' => $this->t('Visual style'), '#default_value' => $ai_storyboard?->get('visual_style')->value ?? 'cinematic storyboard sketch', '#maxlength' => 255];
@@ -895,6 +901,7 @@ final class StoryboardForm extends FormBase {
     }
     foreach ($fields as $field) {
       $value = ($field === 'youtube_reference_url' ? $form_state->getValue(['youtube_reference', $field]) : NULL)
+        ?? ($field === 'audio_media' ? $form_state->getValue(['project', 'audio', $field]) : NULL)
         ?? $form_state->getValue(['project', $field])
         ?? $form_state->getValue($field)
         ?? $project_input[$field]
