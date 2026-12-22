@@ -128,6 +128,19 @@ function ai_storyboard_update_10024(): string {
   return 'Added the YouTube reference URL field to storyboard projects.';
 }
 
+/** Adds source-audio storage for storyboard projects. */
+function ai_storyboard_update_10025(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
+  $field = Storyboard::baseFieldDefinitions($type)['script_source_audio'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+    'script_source_audio',
+    'ai_storyboard',
+    'ai_storyboard',
+    $field,
+  );
+  return 'Added the Script Source Audio field to storyboard projects.';
+}
+
 use Drupal\ai_storyboard\Entity\StoryboardShot;
 use Drupal\ai_storyboard\Entity\Storyboard;
 use Drupal\Component\Serialization\Yaml;

@@ -9,6 +9,8 @@ use Drupal\ai_storyboard\Service\ScriptBreakdown;
 use Drupal\ai_storyboard\Service\StoryboardManager;
 use Drupal\ai_storyboard\Service\YouTubeTranscriptExtractor;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Component\Utility\Html;
+use Drupal\Component\Render\Markup;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -128,6 +130,35 @@ final class StoryboardForm extends FormBase {
         '#limit_validation_errors' => [],
         '#access' => $ai_storyboard->access('update'),
         '#description' => $this->t('Transcribes the audio of the public YouTube video and replaces the Script field with the complete transcript. This uses Gemini video transcription rather than YouTube captions.'),
+      ];
+    }
+    if ($ai_storyboard && $ai_storyboard->access('update')) {
+      $form['youtube_reference']['extract_source_audio'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Extract Source Audio'),
+        '#submit' => ['::extractYoutubeSourceAudio'],
+        '#limit_validation_errors' => [],
+        '#description' => $this->t('Downloads an MP3 audio-only copy of the public YouTube reference and saves it to Script Source Audio. Requires yt-dlp and FFmpeg on the server.'),
+      ];
+    }
+    $sourceAudio = $ai_storyboard?->hasField('script_source_audio') ? $ai_storyboard->get('script_source_audio')->entity : NULL;
+    if ($sourceAudio) {
+      $audioUrl = $this->fileUrlGenerator->generateString($sourceAudio->getFileUri());
+      $form['project']['script_source_audio'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Script Source Audio'),
+        '#markup' => Markup::create('<audio controls preload="metadata" src="' . Html::escape($audioUrl) . '"></audio>'),
+        '#weight' => 8,
+      ];
+    }
+    else {
+      $form['project']['script_source_audio'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Script Source Audio'),
+        '#plain_text' => $ai_storyboard?->hasField('script_source_audio')
+          ? $this->t('No source audio extracted yet.')
+          : $this->t('Run pending database updates to enable the Script Source Audio field.'),
+        '#weight' => 8,
       ];
     }
     $form['project']['script'] = ['#type' => 'textarea', '#title' => $this->t('Script'), '#required' => TRUE, '#rows' => 14, '#default_value' => $ai_storyboard?->get('script')->value];
@@ -533,6 +564,37 @@ final class StoryboardForm extends FormBase {
     }
     catch (\Throwable $exception) {
       $this->messenger()->addError($this->t('YouTube transcript extraction failed: @error', ['@error' => $exception->getMessage()]));
+      $form_state->setRebuild();
+    }
+  }
+
+  /** Extracts a source MP3 from the saved YouTube reference. */
+  public function extractYoutubeSourceAudio(array &$form, FormStateInterface $form_state): void {
+    $id = (int) $form_state->get('storyboard_id');
+    $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
+    if (!$board || !$board->access('update')) {
+      $this->messenger()->addError($this->t('You cannot update source audio for this storyboard.'));
+      return;
+    }
+    $url = trim((string) ($form_state->getValue(['youtube_reference', 'youtube_reference_url']) ?? $board->get('youtube_reference_url')->value));
+    if ($url === '') {
+      $this->messenger()->addError($this->t('Enter a YouTube Reference URL first.'));
+      $form_state->setRebuild();
+      return;
+    }
+    if (!$board->hasField('script_source_audio')) {
+      $this->messenger()->addError($this->t('The Script Source Audio field is not installed. Run pending database updates first.'));
+      return;
+    }
+    $board->set('youtube_reference_url', $url)->save();
+    try {
+      $file = \Drupal::service('ai_storyboard.youtube_source_audio')->extract($url, (int) $board->id());
+      $board->set('script_source_audio', $file->id())->save();
+      $this->messenger()->addStatus($this->t('Source audio was extracted and saved to Script Source Audio.'));
+      $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $board->id()]);
+    }
+    catch (\Throwable $exception) {
+      $this->messenger()->addError($this->t('Source audio extraction failed: @error', ['@error' => $exception->getMessage()]));
       $form_state->setRebuild();
     }
   }

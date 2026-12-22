@@ -97,6 +97,12 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
       ->setDisplayOptions('form', ['type' => 'entity_reference_autocomplete', 'weight' => 9])
       ->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_entity_view', 'weight' => 9])
       ->setDisplayConfigurable('view', TRUE);
+    $fields['script_source_audio'] = BaseFieldDefinition::create('entity_reference')
+      ->setLabel(new TranslatableMarkup('Script Source Audio'))
+      ->setDescription(new TranslatableMarkup('Audio extracted from the project’s YouTube reference.'))
+      ->setSetting('target_type', 'file')
+      ->setDisplayOptions('view', ['label' => 'above', 'type' => 'file_default', 'weight' => 10])
+      ->setDisplayConfigurable('view', TRUE);
     $fields['last_rendered_video'] = BaseFieldDefinition::create('entity_reference')
       ->setLabel(new TranslatableMarkup('Last generated full MP4'))
       ->setDescription(new TranslatableMarkup('The most recently rendered storyboard MP4.'))

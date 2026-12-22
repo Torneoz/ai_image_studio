@@ -11,6 +11,10 @@ services:
     class: Drupal\ai_storyboard\Service\YouTubeTranscriptExtractor
     arguments: ['@http_client', '@key.repository']
 
+  ai_storyboard.youtube_source_audio:
+    class: Drupal\ai_storyboard\Service\YouTubeSourceAudioExtractor
+    arguments: ['@file.repository']
+
   logger.channel.ai_storyboard:
     parent: logger.channel_base
     arguments: ['ai_storyboard']
