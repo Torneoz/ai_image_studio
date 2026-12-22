@@ -7,6 +7,10 @@ services:
     class: Drupal\ai_storyboard\Service\NarrativeContext
     arguments: ['@entity_type.manager']
 
+  ai_storyboard.youtube_transcript:
+    class: Drupal\ai_storyboard\Service\YouTubeTranscriptExtractor
+    arguments: ['@http_client', '@key.repository']
+
   logger.channel.ai_storyboard:
     parent: logger.channel_base
     arguments: ['ai_storyboard']

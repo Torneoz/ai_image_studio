@@ -7,6 +7,7 @@ namespace Drupal\ai_storyboard\Form;
 use Drupal\ai_image_studio\Service\ImageGenerator;
 use Drupal\ai_storyboard\Service\ScriptBreakdown;
 use Drupal\ai_storyboard\Service\StoryboardManager;
+use Drupal\ai_storyboard\Service\YouTubeTranscriptExtractor;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormBase;
@@ -25,6 +26,7 @@ final class StoryboardForm extends FormBase {
     protected StoryboardManager $manager,
     protected ImageGenerator $imageGenerator,
     protected FileUrlGeneratorInterface $fileUrlGenerator,
+    protected YouTubeTranscriptExtractor $youtubeTranscriptExtractor,
   ) {}
 
   /**
@@ -36,6 +38,7 @@ final class StoryboardForm extends FormBase {
       $container->get('ai_storyboard.manager'),
       $container->get('ai_image_studio.generator'),
       $container->get('file_url_generator'),
+      $container->get('ai_storyboard.youtube_transcript'),
     );
   }
 
@@ -107,6 +110,16 @@ final class StoryboardForm extends FormBase {
         : $this->t('Not configured. Add a value to the YOUTUBE_API_KEY environment variable.'),
       '#attributes' => ['class' => [$youtube_key_available ? 'color-success' : 'color-warning']],
     ];
+    if ($youtube_key_available && $ai_storyboard) {
+      $form['youtube_reference']['extract_transcript'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Extract YouTube transcript'),
+        '#submit' => ['::extractYoutubeTranscript'],
+        '#limit_validation_errors' => [],
+        '#access' => $ai_storyboard->access('update'),
+        '#description' => $this->t('Replaces the Script field with publicly accessible captions from this video. The API key validates public video metadata but does not grant access to restricted caption tracks.'),
+      ];
+    }
     $form['project']['script'] = ['#type' => 'textarea', '#title' => $this->t('Script'), '#required' => TRUE, '#rows' => 14, '#default_value' => $ai_storyboard?->get('script')->value];
     if ($ai_storyboard && $ai_storyboard->hasField('script_entity_id') && ($script_entity = $ai_storyboard->get('script_entity_id')->entity)) {
       $form['project']['script_writer_link'] = [
@@ -484,6 +497,38 @@ final class StoryboardForm extends FormBase {
 
   /**
    * Saves without replacing existing shots. */
+  /** Extracts public YouTube captions and replaces the saved project script. */
+  public function extractYoutubeTranscript(array &$form, FormStateInterface $form_state): void {
+    $id = (int) $form_state->get('storyboard_id');
+    $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
+    if (!$board || !$board->access('update')) {
+      $this->messenger()->addError($this->t('You cannot update the script for this storyboard.'));
+      return;
+    }
+    $url = trim((string) ($form_state->getValue(['youtube_reference', 'youtube_reference_url']) ?? $board->get('youtube_reference_url')->value));
+    if ($url === '') {
+      $this->messenger()->addError($this->t('Enter and save a YouTube Reference URL first.'));
+      $form_state->setRebuild();
+      return;
+    }
+    $board->set('youtube_reference_url', $url)->save();
+    try {
+      $result = $this->youtubeTranscriptExtractor->extract($url);
+      $board->set('script', $result['transcript'])->save();
+      $this->syncScriptDocument($board);
+      $this->messenger()->addStatus($this->t('Extracted the @language transcript from “@title” and replaced the Script field with @characters characters.', [
+        '@language' => $result['language'],
+        '@title' => $result['title'] ?: $this->t('YouTube video'),
+        '@characters' => mb_strlen($result['transcript']),
+      ]));
+      $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $board->id()]);
+    }
+    catch (\Throwable $exception) {
+      $this->messenger()->addError($this->t('YouTube transcript extraction failed: @error', ['@error' => $exception->getMessage()]));
+      $form_state->setRebuild();
+    }
+  }
+
   public function removeShotVideo(array &$form, FormStateInterface $form_state): void {
     $button = $form_state->getTriggeringElement();
     $name = (string) ($button['#name'] ?? '');
