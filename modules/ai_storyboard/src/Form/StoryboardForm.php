@@ -1156,6 +1156,7 @@ final class StoryboardForm extends FormBase {
         ],
         'body' => [
           '#type' => 'container', '#attributes' => ['class' => ['ai-storyboard-shot__body']],
+          'render_prompt' => $body['render_prompt'],
           'review_media' => $body['review_media'],
           'action' => $body['action'], 'dialogue' => $body['dialogue'],
         ],
