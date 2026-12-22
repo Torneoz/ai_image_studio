@@ -30,6 +30,25 @@ function ai_image_studio_menu_links_discovered_alter(array &$links): void {
 }
 
 /**
+ * Implements hook_page_top().
+ *
+ * Keep the Key module's create action visible even when an admin theme omits
+ * the local actions block from its page layout.
+ */
+function ai_image_studio_page_top(array &$page_top): void {
+  if (\Drupal::routeMatch()->getRouteName() !== 'entity.key.collection'
+    || !\Drupal::currentUser()->hasPermission('administer keys')) {
+    return;
+  }
+  $page_top['ai_image_studio_add_key'] = [
+    '#type' => 'link',
+    '#title' => t('Add Key'),
+    '#url' => \Drupal\Core\Url::fromRoute('entity.key.add_form'),
+    '#attributes' => ['class' => ['button', 'button--primary']],
+  ];
+}
+
+/**
  * Implements hook_ai_provider_info_alter().
  *
  * Keep Gemini support project-owned: the optional contrib provider remains
