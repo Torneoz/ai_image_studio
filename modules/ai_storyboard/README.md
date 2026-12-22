@@ -45,8 +45,9 @@ The project’s **YouTube reference** section can extract a full transcript into
 the Script field through Gemini. **Extract Source Audio** downloads an audio-only
 MP3 from a public, accessible YouTube video and stores it privately in the
 project’s **Script Source Audio** file field. This action requires current
-`yt-dlp` and `ffmpeg` executables on the Drupal host. Private, unlisted, or
-otherwise restricted videos are not supported by this extraction path.
+`yt-dlp` and `ffmpeg` executables on the Drupal host. Videos requiring
+authentication or otherwise inaccessible to the server are not supported by
+this extraction path.
 
 Rebuilds request only new or materially changed Scenes/Shots using existing
 record IDs. Blank or omitted fields preserve stored content. Unchanged records
