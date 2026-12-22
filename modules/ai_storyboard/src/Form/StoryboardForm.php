@@ -153,7 +153,7 @@ final class StoryboardForm extends FormBase {
         '#description' => $this->t('Downloads an MP3 audio-only copy of the YouTube reference and saves it to Script Source Audio. The installed tool versions are shown above.'),
       ];
     }
-    $form['project']['audio'] = [
+    $form['audio'] = [
       '#type' => 'details',
       '#title' => $this->t('Audio'),
       '#open' => FALSE,
@@ -162,7 +162,7 @@ final class StoryboardForm extends FormBase {
     $sourceAudio = $ai_storyboard?->hasField('script_source_audio') ? $ai_storyboard->get('script_source_audio')->entity : NULL;
     if ($sourceAudio) {
       $audioUrl = $this->fileUrlGenerator->generateString($sourceAudio->getFileUri());
-      $form['project']['audio']['script_source_audio'] = [
+      $form['audio']['script_source_audio'] = [
         '#type' => 'item',
         '#title' => $this->t('Script Source Audio'),
         '#markup' => Markup::create('<audio controls preload="metadata" src="' . Html::escape($audioUrl) . '"></audio>'),
@@ -170,7 +170,7 @@ final class StoryboardForm extends FormBase {
       ];
     }
     else {
-      $form['project']['audio']['script_source_audio'] = [
+      $form['audio']['script_source_audio'] = [
         '#type' => 'item',
         '#title' => $this->t('Script Source Audio'),
         '#plain_text' => $ai_storyboard?->hasField('script_source_audio')
@@ -196,7 +196,7 @@ final class StoryboardForm extends FormBase {
     }
     if ($ai_storyboard === NULL || $ai_storyboard->hasField('audio_media')) {
       $audio_media = $ai_storyboard?->hasField('audio_media') ? $ai_storyboard->get('audio_media')->entity : NULL;
-      $form['project']['audio']['audio_media'] = [
+      $form['audio']['audio_media'] = [
         '#type' => 'entity_autocomplete',
         '#title' => $this->t('Audio media'),
         '#target_type' => 'media',
@@ -207,7 +207,7 @@ final class StoryboardForm extends FormBase {
       ];
     }
     else {
-      $form['project']['audio']['audio_media_update'] = [
+      $form['audio']['audio_media_update'] = [
         '#type' => 'item',
         '#title' => $this->t('Audio media'),
         '#plain_text' => $this->t('Run pending database updates to enable the Audio media reference.'),
@@ -901,7 +901,7 @@ final class StoryboardForm extends FormBase {
     }
     foreach ($fields as $field) {
       $value = ($field === 'youtube_reference_url' ? $form_state->getValue(['youtube_reference', $field]) : NULL)
-        ?? ($field === 'audio_media' ? $form_state->getValue(['project', 'audio', $field]) : NULL)
+        ?? ($field === 'audio_media' ? $form_state->getValue(['audio', $field]) : NULL)
         ?? $form_state->getValue(['project', $field])
         ?? $form_state->getValue($field)
         ?? $project_input[$field]
