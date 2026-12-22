@@ -41,6 +41,13 @@ Create a project, paste a script, select configured chat and image models, and
 run the breakdown. Review and edit each shot before generating frames because
 provider calls may incur charges.
 
+The project’s **YouTube reference** section can extract a full transcript into
+the Script field through Gemini. **Extract Source Audio** downloads an audio-only
+MP3 from a public, accessible YouTube video and stores it privately in the
+project’s **Script Source Audio** file field. This action requires current
+`yt-dlp` and `ffmpeg` executables on the Drupal host. Private, unlisted, or
+otherwise restricted videos are not supported by this extraction path.
+
 Rebuilds request only new or materially changed Scenes/Shots using existing
 record IDs. Blank or omitted fields preserve stored content. Unchanged records
 are not saved again, and omitted records are retained rather than deleted.
