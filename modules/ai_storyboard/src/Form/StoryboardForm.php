@@ -10,7 +10,7 @@ use Drupal\ai_storyboard\Service\StoryboardManager;
 use Drupal\ai_storyboard\Service\YouTubeTranscriptExtractor;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Component\Utility\Html;
-use Drupal\Component\Render\Markup;
+use Drupal\Core\Render\Markup;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
