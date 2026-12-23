@@ -403,7 +403,8 @@ final class StoryboardExportController extends ControllerBase {
         throw new \RuntimeException('No dialogue was found in the saved shots or screenplay.');
       }
       $response = new Response($contents, 200, ['Content-Type' => 'application/x-subrip; charset=UTF-8']);
-      $response->headers->set('Content-Disposition', $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $this->projectFilename($ai_storyboard) . '-subtitles.srt'));
+      $subtitleBase = rtrim(mb_substr($this->safeFilename((string) $ai_storyboard->label()), 0, 200), '-');
+      $response->headers->set('Content-Disposition', $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $subtitleBase . '-subtitles.srt'));
       $response->headers->set('Cache-Control', 'private, no-store');
       return $response;
     }
