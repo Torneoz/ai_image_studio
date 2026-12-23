@@ -438,7 +438,7 @@ final class StoryboardForm extends FormBase {
           '#rows' => 18,
           '#default_value' => $form_state->get('subtitle_preview'),
           '#attributes' => ['readonly' => 'readonly', 'spellcheck' => 'false'],
-          '#description' => $this->t('Copy this text to use the generated subtitles elsewhere. The preview uses saved project data; save edits before refreshing it.'),
+          '#description' => $this->t('Copy this text to use the generated subtitles elsewhere. It includes every saved shot and uses screenplay dialogue when available. Save edits before refreshing it.'),
         ];
       }
       $delete = Link::fromTextAndUrl(

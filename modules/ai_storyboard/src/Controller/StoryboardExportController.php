@@ -396,9 +396,9 @@ final class StoryboardExportController extends ControllerBase {
   /** Downloads a SubRip subtitle file for the current storyboard timeline. */
   public function downloadSubtitles(object $ai_storyboard): Response|RedirectResponse {
     try {
-      $frames = $this->timelineFrames($ai_storyboard);
+      $frames = $this->subtitleTimelineFrames($ai_storyboard);
       $duration = array_sum(array_column($frames, 'duration'));
-      $contents = $this->subtitleFileContents($ai_storyboard, $frames, $duration);
+      $contents = $this->subtitleFileContents($ai_storyboard, $frames, $duration, TRUE);
       if ($contents === '') {
         throw new \RuntimeException('No dialogue was found in the saved shots or screenplay.');
       }
@@ -413,13 +413,14 @@ final class StoryboardExportController extends ControllerBase {
     }
   }
 
-  /** Builds the SRT preview using the same timing as MP4 export. */
+  /** Builds an SRT preview from the complete saved storyboard timeline. */
   public function buildSubtitlePreview(object $ai_storyboard): string {
-    $frames = $this->timelineFrames($ai_storyboard);
+    $frames = $this->subtitleTimelineFrames($ai_storyboard);
     return $this->subtitleFileContents(
       $ai_storyboard,
       $frames,
       array_sum(array_column($frames, 'duration')),
+      TRUE,
     );
   }
 
@@ -491,42 +492,76 @@ final class StoryboardExportController extends ControllerBase {
     return $frames;
   }
 
-  /** Creates estimated SRT cues from shot dialogue or parsed screenplay dialogue. */
-  private function subtitleFileContents(object $storyboard, array $frames, float $timeline_duration): string {
+  /** Builds a complete subtitle timeline, including shots without media yet. */
+  private function subtitleTimelineFrames(object $storyboard): array {
+    $rendered = [];
+    foreach ($this->timelineFrames($storyboard) as $frame) {
+      $rendered[(string) $frame['shot']->id()] = $frame;
+    }
+
+    $storage = $this->storyboardEntityTypeManager->getStorage('ai_storyboard_shot');
+    $ids = $storage->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('storyboard_id', $storyboard->id())
+      ->sort('position', 'ASC')
+      ->sort('id', 'ASC')
+      ->execute();
+    $frames = [];
+    foreach ($storage->loadMultiple($ids) as $shot) {
+      $id = (string) $shot->id();
+      $frames[] = $rendered[$id] ?? [
+        'shot' => $shot,
+        'duration' => max(0.1, (float) $shot->get('duration')->value),
+        'audio' => FALSE,
+        'video' => FALSE,
+      ];
+    }
+    return $frames;
+  }
+
+  /** Creates estimated SRT cues from screenplay dialogue or shot dialogue. */
+  private function subtitleFileContents(object $storyboard, array $frames, float $timeline_duration, bool $prefer_script_dialogue = FALSE): string {
     if ($frames === [] || $timeline_duration <= 0) {
       return '';
     }
-    $cues = [];
-    $time = 0.0;
-    foreach ($frames as $frame) {
-      $dialogue = trim((string) $frame['shot']->get('dialogue')->value);
-      $duration = (float) $frame['duration'];
-      if ($dialogue !== '') {
-        $cues = array_merge($cues, $this->weightedSubtitleCues($dialogue, $time, $duration));
+    $script_dialogue = [];
+    $paragraphs = ScriptExporter::paragraphs((string) $storyboard->get('script')->value);
+    $speaker = '';
+    foreach ($paragraphs as $paragraph) {
+      if ($paragraph['type'] === 'Character') {
+        $speaker = trim($paragraph['text']);
       }
-      $time += $duration;
+      elseif ($paragraph['type'] === 'Dialogue') {
+        $line = trim($paragraph['text']);
+        if ($line !== '') {
+          $script_dialogue[] = ($speaker !== '' ? $speaker . ': ' : '') . $line;
+        }
+      }
+      elseif ($paragraph['type'] === 'Scene Heading' || $paragraph['type'] === 'Transition') {
+        $speaker = '';
+      }
     }
 
-    // Use the screenplay dialogue as a fallback when the shot breakdown did
-    // not include dialogue. These timings are proportional estimates, not
-    // speech recognition or forced alignment.
+    $cues = [];
+    if ($prefer_script_dialogue && $script_dialogue !== []) {
+      $cues = $this->weightedSubtitleCues(implode("\n", $script_dialogue), 0, $timeline_duration);
+    }
+    $time = 0.0;
     if ($cues === []) {
-      $paragraphs = ScriptExporter::paragraphs((string) $storyboard->get('script')->value);
-      $blocks = [];
-      $speaker = '';
-      foreach ($paragraphs as $paragraph) {
-        if ($paragraph['type'] === 'Character') {
-          $speaker = trim($paragraph['text']);
+      foreach ($frames as $frame) {
+        $dialogue = trim((string) $frame['shot']->get('dialogue')->value);
+        $duration = (float) $frame['duration'];
+        if ($dialogue !== '') {
+          $cues = array_merge($cues, $this->weightedSubtitleCues($dialogue, $time, $duration));
         }
-        elseif ($paragraph['type'] === 'Dialogue') {
-          $line = trim($paragraph['text']);
-          if ($line !== '') {
-            $blocks[] = ($speaker !== '' ? $speaker . ': ' : '') . $line;
-          }
-        }
+        $time += $duration;
       }
-      if ($blocks !== []) {
-        $cues = $this->weightedSubtitleCues(implode("\n", $blocks), 0, $timeline_duration);
+    }
+
+    // Fall back to screenplay dialogue if the shot breakdown omitted it.
+    if ($cues === []) {
+      if ($script_dialogue !== []) {
+        $cues = $this->weightedSubtitleCues(implode("\n", $script_dialogue), 0, $timeline_duration);
       }
     }
 
