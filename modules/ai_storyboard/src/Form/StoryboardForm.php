@@ -116,6 +116,15 @@ final class StoryboardForm extends FormBase {
         : $this->t('Not configured. Add a value to the YOUTUBE_API_KEY environment variable.'),
       '#attributes' => ['class' => [$youtube_key_available ? 'color-success' : 'color-warning']],
     ];
+    $youtube_upload_configured = \Drupal::service('ai_storyboard.youtube_uploader')->isConfigured();
+    $form['youtube_reference']['youtube_upload_oauth_status'] = [
+      '#type' => 'item',
+      '#title' => $this->t('YouTube upload authorization'),
+      '#markup' => $youtube_upload_configured
+        ? $this->t('OAuth credentials configured.')
+        : $this->t('Uploads require OAuth credentials in YOUTUBE_OAUTH_CLIENT_ID, YOUTUBE_OAUTH_CLIENT_SECRET, and YOUTUBE_OAUTH_REFRESH_TOKEN. A YouTube API key alone cannot upload videos.'),
+      '#attributes' => ['class' => [$youtube_upload_configured ? 'color-success' : 'color-warning']],
+    ];
     $form['youtube_reference']['gemini_api_key_status'] = [
       '#type' => 'item',
       '#title' => $this->t('Gemini API key for full transcription'),
@@ -405,6 +414,14 @@ final class StoryboardForm extends FormBase {
         ]),
         '#attributes' => ['class' => ['button']],
       ];
+      if ($latest_video) {
+        $form['storyboard_actions']['buttons']['imaging']['upload_youtube'] = [
+          '#type' => 'link',
+          '#title' => $this->t('Upload to YouTube'),
+          '#url' => Url::fromRoute('ai_storyboard.upload_youtube', ['ai_storyboard' => $ai_storyboard->id()]),
+          '#attributes' => ['class' => ['button']],
+        ];
+      }
       $form['storyboard_actions']['buttons']['imaging']['download_audio_length'] = [
         '#type' => 'link',
         '#title' => $this->t('Download MP4 — narration duration'),

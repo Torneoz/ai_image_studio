@@ -49,6 +49,19 @@ project’s **Script Source Audio** file field. This action requires current
 authentication or otherwise inaccessible to the server are not supported by
 this extraction path.
 
+The project action **Upload to YouTube** sends the last saved MP4 to the
+authorized channel. YouTube uploads require OAuth credentials with the
+`https://www.googleapis.com/auth/youtube.upload` scope. A YouTube API key only
+supports public-data requests and cannot authorize an upload. Configure
+`YOUTUBE_OAUTH_CLIENT_ID`, `YOUTUBE_OAUTH_CLIENT_SECRET`, and
+`YOUTUBE_OAUTH_REFRESH_TOKEN` in the Drupal environment. The upload form starts
+with private visibility and lets the editor choose private, unlisted, or
+public. The refresh token must be issued for the same OAuth client with the
+YouTube upload scope. See Google's
+[YouTube authorization guide](https://developers.google.com/youtube/data/guides/authentication)
+and [video upload guide](https://developers.google.com/youtube/data/guides/uploading_a_video).
+It uses YouTube's resumable `videos.insert` upload flow.
+
 Rebuilds request only new or materially changed Scenes/Shots using existing
 record IDs. Blank or omitted fields preserve stored content. Unchanged records
 are not saved again, and omitted records are retained rather than deleted.

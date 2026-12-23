@@ -113,6 +113,19 @@ ai_storyboard.download_subtitles:
       ai_storyboard:
         type: entity:ai_storyboard
 
+ai_storyboard.upload_youtube:
+  path: '/admin/content/ai-storyboard/{ai_storyboard}/upload-youtube'
+  defaults:
+    _form: '\Drupal\ai_storyboard\Form\UploadToYouTubeForm'
+    _title: 'Upload storyboard MP4 to YouTube'
+  requirements:
+    _entity_access: 'ai_storyboard.update'
+    _permission: 'access ai storyboard'
+  options:
+    parameters:
+      ai_storyboard:
+        type: entity:ai_storyboard
+
 entity.ai_storyboard.delete_form:
   path: '/admin/content/ai-storyboard/{ai_storyboard}/delete'
   defaults:
