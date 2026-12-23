@@ -24,6 +24,30 @@ final class YouTubeVideoUploader {
       && $this->credential('youtube_oauth_refresh_token', 'YOUTUBE_OAUTH_REFRESH_TOKEN') !== '';
   }
 
+  /** Returns the channel selected by the current OAuth credentials. */
+  public function getAuthorizedChannel(): array {
+    $accessToken = $this->getAccessToken();
+    $response = $this->httpClient->request('GET', 'https://www.googleapis.com/youtube/v3/channels', [
+      'query' => ['part' => 'id,snippet', 'mine' => 'true'],
+      'headers' => ['Authorization' => 'Bearer ' . $accessToken],
+      'timeout' => 30,
+      'connect_timeout' => 15,
+      'http_errors' => FALSE,
+    ]);
+    $data = json_decode((string) $response->getBody(), TRUE) ?: [];
+    if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+      throw new \RuntimeException('Could not identify the authorized YouTube channel: ' . $this->responseError($response));
+    }
+    $channel = $data['items'][0] ?? NULL;
+    if (!is_array($channel) || empty($channel['id'])) {
+      throw new \RuntimeException('The authorized Google account has no YouTube channel available for uploads. Check that the refresh token was granted access to the intended YouTube channel.');
+    }
+    return [
+      'id' => (string) $channel['id'],
+      'title' => (string) ($channel['snippet']['title'] ?? $channel['id']),
+    ];
+  }
+
   /** Uploads the latest rendered MP4 and returns its YouTube video ID. */
   public function upload(object $storyboard, string $title, string $description, string $privacy): string {
     @set_time_limit(1800);
@@ -43,32 +67,7 @@ final class YouTubeVideoUploader {
       throw new \RuntimeException('The latest rendered MP4 is not available on disk.');
     }
 
-    $tokenResponse = $this->httpClient->request('POST', 'https://oauth2.googleapis.com/token', [
-      'form_params' => [
-        'client_id' => $clientId,
-        'client_secret' => $clientSecret,
-        'refresh_token' => $refreshToken,
-        'grant_type' => 'refresh_token',
-      ],
-      'timeout' => 30,
-      'connect_timeout' => 15,
-      'http_errors' => FALSE,
-    ]);
-    $tokenData = json_decode((string) $tokenResponse->getBody(), TRUE) ?: [];
-    $accessToken = (string) ($tokenData['access_token'] ?? '');
-    if ($tokenResponse->getStatusCode() < 200 || $tokenResponse->getStatusCode() >= 300 || $accessToken === '') {
-      $errorCode = (string) ($tokenData['error'] ?? 'unknown_error');
-      $message = (string) ($tokenData['error_description'] ?? 'Google did not return an access token.');
-      $guidance = match ($errorCode) {
-        'unauthorized_client' => 'This refresh token may belong to another OAuth client. Create it using the same client ID and secret configured on this site, with the YouTube upload scope.',
-        'invalid_client' => 'Check that the OAuth client ID and client secret belong to the same Google Cloud OAuth client.',
-        'invalid_grant' => 'The refresh token may be expired, revoked, or issued to another OAuth client. Reauthorize and install the new refresh token.',
-        default => '',
-      };
-      $details = sprintf('YouTube authorization failed (HTTP %d, %s): %s', $tokenResponse->getStatusCode(), $errorCode, $message);
-      throw new \RuntimeException($details . ($guidance !== '' ? ' ' . $guidance : ''));
-    }
-
+    $accessToken = $this->getAccessToken();
     $metadata = [
       'snippet' => [
         'title' => mb_substr(trim($title), 0, 100),
@@ -143,6 +142,42 @@ final class YouTubeVideoUploader {
       throw new \RuntimeException('YouTube accepted the upload but returned no video ID.');
     }
     return $videoId;
+  }
+
+  /** Exchanges the configured refresh token for an access token. */
+  private function getAccessToken(): string {
+    $clientId = $this->credential('youtube_oauth_client_id', 'YOUTUBE_OAUTH_CLIENT_ID');
+    $clientSecret = $this->credential('youtube_oauth_client_secret', 'YOUTUBE_OAUTH_CLIENT_SECRET');
+    $refreshToken = $this->credential('youtube_oauth_refresh_token', 'YOUTUBE_OAUTH_REFRESH_TOKEN');
+    if ($clientId === '' || $clientSecret === '' || $refreshToken === '') {
+      throw new \RuntimeException('YouTube upload OAuth is not configured. Configure YOUTUBE_OAUTH_CLIENT_ID, YOUTUBE_OAUTH_CLIENT_SECRET, and YOUTUBE_OAUTH_REFRESH_TOKEN.');
+    }
+    $tokenResponse = $this->httpClient->request('POST', 'https://oauth2.googleapis.com/token', [
+      'form_params' => [
+        'client_id' => $clientId,
+        'client_secret' => $clientSecret,
+        'refresh_token' => $refreshToken,
+        'grant_type' => 'refresh_token',
+      ],
+      'timeout' => 30,
+      'connect_timeout' => 15,
+      'http_errors' => FALSE,
+    ]);
+    $tokenData = json_decode((string) $tokenResponse->getBody(), TRUE) ?: [];
+    $accessToken = (string) ($tokenData['access_token'] ?? '');
+    if ($tokenResponse->getStatusCode() < 200 || $tokenResponse->getStatusCode() >= 300 || $accessToken === '') {
+      $errorCode = (string) ($tokenData['error'] ?? 'unknown_error');
+      $message = (string) ($tokenData['error_description'] ?? 'Google did not return an access token.');
+      $guidance = match ($errorCode) {
+        'unauthorized_client' => 'This refresh token may belong to another OAuth client. Create it using the same client ID and secret configured on this site, with the YouTube upload scope.',
+        'invalid_client' => 'Check that the OAuth client ID and client secret belong to the same Google Cloud OAuth client.',
+        'invalid_grant' => 'The refresh token may be expired, revoked, or issued to another OAuth client. Reauthorize and install the new refresh token.',
+        default => '',
+      };
+      $details = sprintf('YouTube authorization failed (HTTP %d, %s): %s', $tokenResponse->getStatusCode(), $errorCode, $message);
+      throw new \RuntimeException($details . ($guidance !== '' ? ' ' . $guidance : ''));
+    }
+    return $accessToken;
   }
 
   /** Reads a credential from Key or the corresponding environment variable. */

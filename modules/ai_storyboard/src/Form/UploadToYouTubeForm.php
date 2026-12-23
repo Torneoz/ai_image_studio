@@ -63,6 +63,28 @@ final class UploadToYouTubeForm extends FormBase {
       return $form;
     }
 
+    try {
+      $channel = $this->uploader->getAuthorizedChannel();
+      $form['authorized_channel'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Upload destination'),
+        '#markup' => $this->t('@title (channel ID: @id)', [
+          '@title' => $channel['title'],
+          '@id' => $channel['id'],
+        ]),
+        '#description' => $this->t('The video will be uploaded to this channel.'),
+      ];
+    }
+    catch (\Throwable $exception) {
+      $form['channel_error'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Could not verify upload destination'),
+        '#markup' => $exception->getMessage() . ' ' . $this->t('Channel verification requires a refresh token authorized for https://www.googleapis.com/auth/youtube.readonly as well as https://www.googleapis.com/auth/youtube.upload.'),
+        '#attributes' => ['class' => ['messages', 'messages--error']],
+      ];
+      return $form;
+    }
+
     $form['intro'] = [
       '#type' => 'item',
       '#markup' => $this->t('This uploads the saved MP4 @file to the authorized YouTube channel.', ['@file' => $latest->getFilename()]),
