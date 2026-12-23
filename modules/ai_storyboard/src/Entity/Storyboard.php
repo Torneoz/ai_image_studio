@@ -43,6 +43,33 @@ use Drupal\user\EntityOwnerTrait;
 )]
 final class Storyboard extends ContentEntityBase implements EntityOwnerInterface {
 
+  /** Shot-transition choices supported by the FFmpeg xfade filter. */
+  public const SHOT_TRANSITIONS = [
+    'none' => 'Hard cut',
+    'fade' => 'Fade', 'wipeleft' => 'Wipe left', 'wiperight' => 'Wipe right',
+    'wipeup' => 'Wipe up', 'wipedown' => 'Wipe down', 'slideleft' => 'Slide left',
+    'slideright' => 'Slide right', 'slideup' => 'Slide up', 'slidedown' => 'Slide down',
+    'circlecrop' => 'Circle crop', 'rectcrop' => 'Rectangle crop', 'distance' => 'Distance',
+    'fadeblack' => 'Fade to black', 'fadewhite' => 'Fade to white', 'radial' => 'Radial',
+    'smoothleft' => 'Smooth left', 'smoothright' => 'Smooth right', 'smoothup' => 'Smooth up',
+    'smoothdown' => 'Smooth down', 'circleopen' => 'Circle open', 'circleclose' => 'Circle close',
+    'vertopen' => 'Vertical open', 'vertclose' => 'Vertical close', 'horzopen' => 'Horizontal open',
+    'horzclose' => 'Horizontal close', 'dissolve' => 'Dissolve', 'pixelize' => 'Pixelize',
+    'diagtl' => 'Diagonal top left', 'diagtr' => 'Diagonal top right',
+    'diagbl' => 'Diagonal bottom left', 'diagbr' => 'Diagonal bottom right',
+    'hlslice' => 'Horizontal slice left', 'hrslice' => 'Horizontal slice right',
+    'vuslice' => 'Vertical slice up', 'vdslice' => 'Vertical slice down',
+    'hblur' => 'Horizontal blur', 'fadegrays' => 'Fade grays',
+    'wipetl' => 'Wipe top left', 'wipetr' => 'Wipe top right', 'wipebl' => 'Wipe bottom left',
+    'wipebr' => 'Wipe bottom right', 'squeezeh' => 'Squeeze horizontal', 'squeezev' => 'Squeeze vertical',
+    'zoomin' => 'Zoom in', 'fadefast' => 'Fast fade', 'fadeslow' => 'Slow fade',
+    'hlwind' => 'Horizontal wind left', 'hrwind' => 'Horizontal wind right',
+    'vuwind' => 'Vertical wind up', 'vdwind' => 'Vertical wind down',
+    'coverleft' => 'Cover left', 'coverright' => 'Cover right', 'coverup' => 'Cover up',
+    'coverdown' => 'Cover down', 'revealleft' => 'Reveal left', 'revealright' => 'Reveal right',
+    'revealup' => 'Reveal up', 'revealdown' => 'Reveal down',
+  ];
+
   use EntityChangedTrait;
   use EntityOwnerTrait;
 
@@ -73,6 +100,10 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
     $fields['character_bible'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Character bible'));
     $fields['visual_style'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Visual style'))->setSetting('max_length', 255)->setDefaultValue('cinematic storyboard sketch');
     $fields['aspect_ratio'] = BaseFieldDefinition::create('list_string')->setLabel(new TranslatableMarkup('Aspect ratio'))->setSettings(['allowed_values' => ['16:9' => '16:9 landscape', '9:16' => '9:16 portrait', '1:1' => '1:1 square', '4:3' => '4:3 classic', '2.39:1' => '2.39:1 anamorphic']])->setDefaultValue('16:9');
+    $fields['shot_transition'] = BaseFieldDefinition::create('list_string')
+      ->setLabel(new TranslatableMarkup('Shot transitions'))
+      ->setSettings(['allowed_values' => self::SHOT_TRANSITIONS])
+      ->setDefaultValue('none');
     $fields['max_prompt_length'] = BaseFieldDefinition::create('integer')
       ->setLabel(new TranslatableMarkup('Maximum media prompt length'))
       ->setDescription(new TranslatableMarkup('Project character limit for assembled image and video prompts.'))

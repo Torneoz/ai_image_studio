@@ -499,3 +499,16 @@ function ai_storyboard_update_10009(array &$sandbox): void {
   }
   $sandbox['#finished'] = count($ids) < 50 ? 1 : 0.5;
 }
+
+/** Adds the project-level FFmpeg shot transition selector. */
+function ai_storyboard_update_10026(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
+  $field = \Drupal\ai_storyboard\Entity\Storyboard::baseFieldDefinitions($type)['shot_transition'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition(
+    'shot_transition',
+    'ai_storyboard',
+    'ai_storyboard',
+    $field,
+  );
+  return 'Added the Shot Transitions project setting.';
+}

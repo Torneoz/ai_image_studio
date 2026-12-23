@@ -211,10 +211,26 @@ final class StoryboardExportController extends ControllerBase {
         if (!$frames) {
           throw new \RuntimeException('Generate a storyboard keyframe or video first.');
         }
+        $transition = (string) ($board->get('shot_transition')->value ?: 'none');
+        if (!array_key_exists($transition, \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS)) {
+          $transition = 'none';
+        }
+        $duration = array_sum(array_column($frames, 'duration'));
+        $transitionDuration = 0.0;
+        if ($transition !== 'none' && count($frames) > 1) {
+          $shortestShot = min(array_column($frames, 'duration'));
+          $transitionDuration = min(1.0, $shortestShot / 2);
+          $expandedDuration = $duration + ($transitionDuration * (count($frames) - 1));
+          $scale = $expandedDuration / $duration;
+          foreach ($frames as &$frame) {
+            $frame['source_duration'] ??= $frame['duration'];
+            $frame['duration'] *= $scale;
+          }
+          unset($frame);
+        }
         if (!mkdir($dir, 0700)) {
           throw new \RuntimeException('Cannot create render directory.');
         }
-        $duration = array_sum(array_column($frames, 'duration'));
         // Use the same complete generated subtitles as the preview/export.
         // FFmpeg later muxes this SRT as a selectable soft subtitle stream.
         $subs = $includeSubtitles ? $controller->subtitleFileContents($board, $frames, $duration, TRUE) : '';
@@ -223,6 +239,9 @@ final class StoryboardExportController extends ControllerBase {
         }
         $state = [
           'duration' => $duration,
+          'render_duration' => array_sum(array_column($frames, 'duration')),
+          'transition' => $transition,
+          'transition_duration' => $transitionDuration,
           'dimensions' => $controller->videoDimensions((string) $board->get('aspect_ratio')->value),
           'music' => $includeAudio ? $controller->storyboardAudioPath($board) : NULL,
           'index' => 0, 'offset' => 0, 'parts' => 0, 'render_started' => microtime(TRUE),
@@ -297,17 +316,30 @@ final class StoryboardExportController extends ControllerBase {
       if ($subtitles) {
         array_push($cmd, '-f', 'srt', '-i', 'subs.srt');
       }
-      array_push($cmd, '-map', '0:v', '-c:v', 'copy');
-      if ($mix) {
-        array_push($cmd, '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '[a]');
+      $hasTransitions = $state['transition'] !== 'none' && count($state['frames']) > 1;
+      if ($hasTransitions) {
+        [$graph, $videoLabel, $audioLabel] = self::transitionGraph($state['frames'], $state['transition'], (float) $state['transition_duration']);
+        if ($mix) {
+          $graph .= sprintf(';[%s][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[amixed]', $audioLabel);
+          $audioLabel = 'amixed';
+        }
+        array_push($cmd, '-filter_complex', $graph, '-map', '[' . $videoLabel . ']', '-map', '[' . $audioLabel . ']',
+          '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1');
       }
       else {
-        array_push($cmd, '-map', '0:a');
+        array_push($cmd, '-map', '0:v', '-c:v', 'copy');
+        if ($mix) {
+          array_push($cmd, '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '[a]');
+        }
+        else {
+          array_push($cmd, '-map', '0:a');
+        }
       }
       if ($subtitles) {
-        array_push($cmd, '-map', $mix ? '2:0' : '1:0', '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
+        $subtitleInput = $mix ? '2:0' : '1:0';
+        array_push($cmd, '-map', $subtitleInput, '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
       }
-      array_push($cmd, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
+      array_push($cmd, '-t', (string) $state['duration'], '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
       self::encode($cmd, $dir);
       foreach (glob("$dir/*") as $path) {
         if (basename($path) !== 'result.mp4') {
@@ -326,6 +358,45 @@ final class StoryboardExportController extends ControllerBase {
       $context['results'] = [];
       $context['finished'] = 1;
     }
+  }
+
+  /** Builds synchronized video and audio xfade chains over the joined shots. */
+  private static function transitionGraph(array $frames, string $transition, float $duration): array {
+    $count = count($frames);
+    if ($count < 2 || $duration <= 0) {
+      return ['[0:v]null[vout];[0:a]anull[aout]', 'vout', 'aout'];
+    }
+    $videoSources = [];
+    $audioSources = [];
+    for ($index = 0; $index < $count; $index++) {
+      $videoSources[] = '[vsrc' . $index . ']';
+      $audioSources[] = '[asrc' . $index . ']';
+    }
+    $graph = ['[0:v]split=' . $count . implode('', $videoSources), '[0:a]asplit=' . $count . implode('', $audioSources)];
+    $sourceOffset = 0.0;
+    foreach ($frames as $index => $frame) {
+      $length = (float) $frame['duration'];
+      $start = sprintf('%.6F', $sourceOffset);
+      $lengthValue = sprintf('%.6F', $length);
+      $graph[] = sprintf('[vsrc%d]trim=start=%s:duration=%s,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v%d]', $index, $start, $lengthValue, $index);
+      $graph[] = sprintf('[asrc%d]atrim=start=%s:duration=%s,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a%d]', $index, $start, $lengthValue, $index);
+      $sourceOffset += $length;
+    }
+    $video = 'v0';
+    $audio = 'a0';
+    $accumulated = (float) $frames[0]['duration'];
+    for ($index = 1; $index < $count; $index++) {
+      $nextVideo = 'vx' . $index;
+      $nextAudio = 'ax' . $index;
+      $xfadeOffset = sprintf('%.6F', $accumulated - $duration);
+      $transitionLength = sprintf('%.6F', $duration);
+      $graph[] = sprintf('[%s][v%d]xfade=transition=%s:duration=%s:offset=%s[%s]', $video, $index, $transition, $transitionLength, $xfadeOffset, $nextVideo);
+      $graph[] = sprintf('[%s][a%d]acrossfade=d=%s:c1=tri:c2=tri[%s]', $audio, $index, $transitionLength, $nextAudio);
+      $accumulated += (float) $frames[$index]['duration'] - $duration;
+      $video = $nextVideo;
+      $audio = $nextAudio;
+    }
+    return [implode(';', $graph), $video, $audio];
   }
 
   private static function encode(array $cmd, string $dir): void {

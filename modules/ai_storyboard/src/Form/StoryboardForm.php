@@ -232,6 +232,13 @@ final class StoryboardForm extends FormBase {
       '#description' => $this->t('Project-wide guidance for every keyframe and video prompt. Specify original visual designs, copyright boundaries, exclusions, tone and other production constraints. This is guidance, not a legal guarantee.'),
     ];
     $form['project']['aspect_ratio'] = ['#type' => 'select', '#title' => $this->t('Aspect ratio'), '#options' => ['16:9' => '16:9 landscape', '9:16' => '9:16 portrait', '1:1' => '1:1 square', '4:3' => '4:3 classic', '2.39:1' => '2.39:1 anamorphic'], '#default_value' => $ai_storyboard?->get('aspect_ratio')->value ?? '16:9'];
+    $form['project']['shot_transition'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Shot transitions'),
+      '#options' => \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS,
+      '#default_value' => $ai_storyboard?->get('shot_transition')->value ?: 'none',
+      '#description' => $this->t('Applied between shots in MP4 exports. Transitions last one second and are shortened automatically for shorter shots. Hard cut preserves direct cuts.'),
+    ];
     $form['project']['skip_moderation'] = ['#type' => 'checkbox', '#title' => $this->t('Skip provider moderation pre-check'), '#default_value' => (bool) $ai_storyboard?->get('skip_moderation')->value, '#description' => $this->t('Applies where the OpenAI provider supports skipping its local pre-check. Provider-side safeguards remain active.')];
     // MP4 exports return here after rendering existing shot media. Provider
     // model discovery is unnecessary on that request and can fail due to
@@ -921,7 +928,7 @@ final class StoryboardForm extends FormBase {
     $board = $form_state->get('storyboard_id') ? $storage->load($form_state->get('storyboard_id')) : $storage->create(['uid' => $this->currentUser()->id()]);
     $input = $form_state->getUserInput();
     $project_input = is_array($input['project'] ?? NULL) ? $input['project'] : [];
-    $fields = ['title', 'creative_brief', 'youtube_reference_url', 'script', 'visual_style', 'after_prompt', 'aspect_ratio', 'chat_model', 'image_model', 'status'];
+    $fields = ['title', 'creative_brief', 'youtube_reference_url', 'script', 'visual_style', 'after_prompt', 'aspect_ratio', 'shot_transition', 'chat_model', 'image_model', 'status'];
     if ($board->hasField('audio_media')) {
       $fields[] = 'audio_media';
     }
