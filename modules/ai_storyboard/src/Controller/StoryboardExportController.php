@@ -525,8 +525,11 @@ final class StoryboardExportController extends ControllerBase {
     if ($frames === [] || $timeline_duration <= 0) {
       return '';
     }
+    $script_text = (string) $storyboard->get('script')->value;
+    $script_entity = $storyboard->get('script_entity_id')->entity;
+    $narration_mode = $script_entity && $script_entity->get('writing_mode')->value === 'narration';
     $script_dialogue = [];
-    $paragraphs = ScriptExporter::paragraphs((string) $storyboard->get('script')->value);
+    $paragraphs = ScriptExporter::paragraphs($script_text);
     $speaker = '';
     foreach ($paragraphs as $paragraph) {
       if ($paragraph['type'] === 'Character') {
@@ -543,14 +546,31 @@ final class StoryboardExportController extends ControllerBase {
       }
     }
 
+    // Also recognize compact screenplay lines such as `Harper: "..."`.
+    // These are common in imported and AI drafted scripts, but the general
+    // screenplay paragraph parser expects speaker cues on their own lines.
+    $inline_dialogue = [];
+    preg_match_all('/(?:^|\s)([\p{L}][\p{L}\p{N}\'’.-]*(?:\s+[\p{L}][\p{L}\p{N}\'’.-]*){0,3}):\s*("(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\')/mu', $script_text, $quoted_matches, PREG_SET_ORDER);
+    foreach ($quoted_matches as $match) {
+      $inline_dialogue[] = trim($match[1]) . ': ' . trim($match[2]);
+    }
+    foreach (preg_split('/\R/u', $script_text) ?: [] as $line) {
+      if (preg_match('/"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'/u', $line)) {
+        continue;
+      }
+      if (preg_match('/^\s*([\p{L}][\p{L}\p{N}\'’.-]*(?:\s+[\p{L}][\p{L}\p{N}\'’.-]*){0,3}):\s*(\S.*)$/u', trim($line), $match)) {
+        $inline_dialogue[] = trim($match[1]) . ': ' . trim($match[2]);
+      }
+    }
+    $script_dialogue = array_values(array_unique(array_merge($script_dialogue, $inline_dialogue)));
+
     $cues = [];
     if ($prefer_script_dialogue && $script_dialogue !== []) {
       $cues = $this->weightedSubtitleCues(implode("\n", $script_dialogue), 0, $timeline_duration);
     }
-    elseif ($prefer_script_dialogue) {
+    elseif ($prefer_script_dialogue && ($narration_mode || !array_filter($paragraphs, static fn (array $paragraph): bool => in_array($paragraph['type'], ['Character', 'Scene Heading', 'Transition'], TRUE)))) {
       // Narration scripts are often plain prose, so the screenplay parser
-      // classifies them as action. Keep that complete text as the SRT source
-      // instead of falling back to possibly partial shot dialogue.
+      // classifies them as action. Keep that complete text as the SRT source.
       $narration = array_map(
         static fn (array $paragraph): string => trim($paragraph['text']),
         array_filter($paragraphs, static fn (array $paragraph): bool => $paragraph['type'] === 'Action' && trim($paragraph['text']) !== ''),
