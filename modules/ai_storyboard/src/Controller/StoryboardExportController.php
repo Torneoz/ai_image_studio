@@ -546,6 +546,18 @@ final class StoryboardExportController extends ControllerBase {
     if ($prefer_script_dialogue && $script_dialogue !== []) {
       $cues = $this->weightedSubtitleCues(implode("\n", $script_dialogue), 0, $timeline_duration);
     }
+    elseif ($prefer_script_dialogue) {
+      // Narration scripts are often plain prose, so the screenplay parser
+      // classifies them as action. Keep that complete text as the SRT source
+      // instead of falling back to possibly partial shot dialogue.
+      $narration = array_map(
+        static fn (array $paragraph): string => trim($paragraph['text']),
+        array_filter($paragraphs, static fn (array $paragraph): bool => $paragraph['type'] === 'Action' && trim($paragraph['text']) !== ''),
+      );
+      if ($narration !== []) {
+        $cues = $this->weightedSubtitleCues(implode("\n", $narration), 0, $timeline_duration);
+      }
+    }
     $time = 0.0;
     if ($cues === []) {
       foreach ($frames as $frame) {
