@@ -8,6 +8,8 @@ use Drupal\ai_storyboard\Controller\StoryboardExportController;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 
 /** Provides settings for rendering a storyboard MP4. */
 final class StoryboardVideoExportForm extends FormBase {
@@ -22,6 +24,10 @@ final class StoryboardVideoExportForm extends FormBase {
     }
     $has_audio = $ai_storyboard->hasField('audio_media') && (bool) $ai_storyboard->get('audio_media')->entity;
     $has_script = trim((string) $ai_storyboard->get('script')->value) !== '';
+    $shot_duration = $this->estimateShotDuration($ai_storyboard);
+    $audio_duration = $has_audio ? $this->estimateAudioDuration($ai_storyboard) : NULL;
+    $shot_label = $this->t('Use shot durations — estimated @duration', ['@duration' => $this->formatDuration($shot_duration)]);
+    $audio_label = $this->t('Match selected Audio media — estimated @duration', ['@duration' => $this->formatDuration($audio_duration ?? 0)]);
     $form['storyboard_id'] = ['#type' => 'value', '#value' => $ai_storyboard->id()];
     $form['settings'] = [
       '#type' => 'fieldset',
@@ -31,16 +37,21 @@ final class StoryboardVideoExportForm extends FormBase {
       '#type' => 'radios',
       '#title' => $this->t('Video duration'),
       '#options' => [
-        'visual' => $this->t('Use shot durations'),
-        'audio' => $this->t('Match the selected Audio media duration'),
+        'visual' => $shot_label,
+        'audio' => $audio_label,
       ],
       '#default_value' => 'visual',
-      '#description' => $has_audio
-        ? $this->t('Audio-duration mode retimes the shots to match the selected Audio media.')
-        : $this->t('No Audio media is selected, so only shot durations are available.'),
+      '#description' => !$has_audio
+        ? $this->t('No Audio media is selected, so only shot durations are available.')
+        : ($audio_duration !== NULL
+          ? $this->t('Shot time is estimated from saved shot lengths. Audio time is measured from the selected file. Audio-duration mode retimes the shots to match it.')
+          : $this->t('Shot time is estimated from saved shot lengths. The selected Audio media duration could not be measured, so audio-duration mode is unavailable.')),
     ];
     if (!$has_audio) {
-      $form['settings']['duration']['#options'] = ['visual' => $this->t('Use shot durations')];
+      $form['settings']['duration']['#options'] = ['visual' => $shot_label];
+    }
+    elseif ($audio_duration === NULL) {
+      $form['settings']['duration']['#options'] = ['visual' => $shot_label];
     }
     $form['settings']['include_audio'] = [
       '#type' => 'checkbox',
@@ -67,6 +78,56 @@ final class StoryboardVideoExportForm extends FormBase {
       '#attributes' => ['class' => ['button']],
     ];
     return $form;
+  }
+
+  /** Estimates the timeline by summing saved shot durations. */
+  private function estimateShotDuration(object $storyboard): float {
+    $storage = \Drupal::entityTypeManager()->getStorage('ai_storyboard_shot');
+    $ids = $storage->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('storyboard_id', $storyboard->id())
+      ->execute();
+    $total = 0.0;
+    foreach ($storage->loadMultiple($ids) as $shot) {
+      $total += max(0.1, (float) $shot->get('duration')->value);
+    }
+    return $total;
+  }
+
+  /** Measures the selected Audio media duration with FFprobe. */
+  private function estimateAudioDuration(object $storyboard): ?float {
+    $media = $storyboard->get('audio_media')->entity;
+    if (!$media) {
+      return NULL;
+    }
+    $source_field = (string) ($media->getSource()->getConfiguration()['source_field'] ?? '');
+    if ($source_field === '' || !$media->hasField($source_field)) {
+      return NULL;
+    }
+    $file = $media->get($source_field)->entity;
+    if (!$file) {
+      return NULL;
+    }
+    $path = \Drupal::service('file_system')->realpath($file->getFileUri());
+    if ($path === FALSE || !is_file($path) || (new ExecutableFinder())->find('ffprobe') === NULL) {
+      return NULL;
+    }
+    try {
+      $probe = new Process(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $path]);
+      $probe->setTimeout(30);
+      $probe->run();
+      $duration = (float) trim($probe->getOutput());
+      return $probe->isSuccessful() && $duration > 0 ? $duration : NULL;
+    }
+    catch (\Throwable) {
+      return NULL;
+    }
+  }
+
+  /** Formats an estimated duration for display. */
+  private function formatDuration(float $seconds): string {
+    $seconds = max(0, (int) round($seconds));
+    return sprintf('%02d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60), $seconds % 60);
   }
 
   public function submitForm(array &$form, FormStateInterface $form_state): void {
