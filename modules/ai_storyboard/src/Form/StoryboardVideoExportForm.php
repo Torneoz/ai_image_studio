@@ -32,6 +32,7 @@ final class StoryboardVideoExportForm extends FormBase {
     $form['settings'] = [
       '#type' => 'fieldset',
       '#title' => $this->t('MP4 export settings'),
+      '#tree' => TRUE,
     ];
     $form['settings']['duration'] = [
       '#type' => 'radios',
@@ -40,7 +41,7 @@ final class StoryboardVideoExportForm extends FormBase {
         'visual' => $shot_label,
         'audio' => $audio_label,
       ],
-      '#default_value' => 'visual',
+      '#default_value' => $audio_duration !== NULL ? 'audio' : 'visual',
       '#description' => !$has_audio
         ? $this->t('No Audio media is selected, so only shot durations are available.')
         : ($audio_duration !== NULL
