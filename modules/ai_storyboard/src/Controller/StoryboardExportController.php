@@ -341,6 +341,9 @@ final class StoryboardExportController extends ControllerBase {
       }
       array_push($cmd, '-t', (string) $state['duration'], '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
       self::encode($cmd, $dir);
+      if ($subtitles) {
+        self::centerMovTextSubtitleTrack("$dir/result.mp4", $state['dimensions'][0], $state['dimensions'][1]);
+      }
       foreach (glob("$dir/*") as $path) {
         if (basename($path) !== 'result.mp4') {
           unlink($path);
@@ -358,6 +361,57 @@ final class StoryboardExportController extends ControllerBase {
       $context['results'] = [];
       $context['finished'] = 1;
     }
+  }
+
+  /** Centers the tx3g subtitle track in an MP4 produced by FFmpeg.
+   *
+   * SRT has no alignment setting that survives mov_text encoding. Set the
+   * tx3g text region to the full video frame and use centered horizontal
+   * justification so players have an explicit full-width region to align in.
+   */
+  private static function centerMovTextSubtitleTrack(string $path, int $width, int $height): void {
+    $contents = @file_get_contents($path);
+    if ($contents === FALSE) {
+      throw new \RuntimeException('Cannot read the rendered MP4 to center its subtitle track.');
+    }
+    $search_from = 0;
+    while (($type_offset = strpos($contents, 'stsd', $search_from)) !== FALSE) {
+      $search_from = $type_offset + 4;
+      $box_start = $type_offset - 4;
+      if ($box_start < 0 || $type_offset + 12 > strlen($contents)) {
+        continue;
+      }
+      $box_size = unpack('Nsize', substr($contents, $box_start, 4))['size'];
+      if ($box_size < 16 || $box_start + $box_size > strlen($contents)) {
+        continue;
+      }
+      $entry_count = unpack('Ncount', substr($contents, $type_offset + 8, 4))['count'];
+      $entry_offset = $type_offset + 12;
+      for ($entry = 0; $entry < $entry_count; $entry++) {
+        if ($entry_offset + 8 > $box_start + $box_size) {
+          break;
+        }
+        $entry_size = unpack('Nsize', substr($contents, $entry_offset, 4))['size'];
+        if ($entry_size < 34 || $entry_offset + $entry_size > $box_start + $box_size) {
+          break;
+        }
+        if (substr($contents, $entry_offset + 4, 4) === 'tx3g') {
+          // The sample entry's text box follows the display flags, alignment,
+          // and background color. Explicit full-frame bounds keep alignment
+          // centered relative to the complete picture in players that honor
+          // tx3g text regions.
+          $contents[$entry_offset + 20] = "\x01";
+          $contents[$entry_offset + 21] = "\xFF";
+          $contents = substr_replace($contents, pack('nnnn', 0, 0, min(32767, $height), min(32767, $width)), $entry_offset + 26, 8);
+          if (file_put_contents($path, $contents, LOCK_EX) === FALSE) {
+            throw new \RuntimeException('Cannot save centered subtitle alignment in the rendered MP4.');
+          }
+          return;
+        }
+        $entry_offset += $entry_size;
+      }
+    }
+    throw new \RuntimeException('The rendered MP4 subtitle track could not be located for alignment.');
   }
 
   /** Builds synchronized video and audio xfade chains over the joined shots. */
