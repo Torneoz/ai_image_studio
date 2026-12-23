@@ -408,7 +408,7 @@ final class StoryboardForm extends FormBase {
       ];
       $form['storyboard_actions']['buttons']['imaging']['download_video'] = [
         '#type' => 'link',
-        '#title' => $this->t('Download MP4 — visual duration'),
+        '#title' => $this->t('Download MP4'),
         '#url' => Url::fromRoute('ai_storyboard.download_video', [
           'ai_storyboard' => $ai_storyboard->id(),
         ]),
@@ -418,12 +418,6 @@ final class StoryboardForm extends FormBase {
         '#type' => 'link',
         '#title' => $this->t('Upload to YouTube'),
         '#url' => Url::fromRoute('ai_storyboard.upload_youtube', ['ai_storyboard' => $ai_storyboard->id()]),
-        '#attributes' => ['class' => ['button']],
-      ];
-      $form['storyboard_actions']['buttons']['imaging']['download_audio_length'] = [
-        '#type' => 'link',
-        '#title' => $this->t('Download MP4 — narration duration'),
-        '#url' => Url::fromRoute('ai_storyboard.download_video', ['ai_storyboard' => $ai_storyboard->id()], ['query' => ['duration' => 'audio']]),
         '#attributes' => ['class' => ['button']],
       ];
       $form['storyboard_actions']['buttons']['imaging']['download_subtitles'] = [

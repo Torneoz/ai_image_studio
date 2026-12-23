@@ -162,7 +162,7 @@ final class StoryboardExportController extends ControllerBase {
     }
     batch_set([
       'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
-      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode]]],
+      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
     // The export itself uses only saved shot media and FFmpeg. Mark the
@@ -177,7 +177,7 @@ final class StoryboardExportController extends ControllerBase {
     return rtrim(\Drupal::service('file_system')->getTempDirectory(), '/') . '/ai-storyboard-render-' . $token;
   }
 
-  public static function renderStep($id, string $token, string $durationMode, array &$context): void {
+  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeSubtitles, array &$context): void {
     $dir = self::directory($token);
     try {
       $controller = self::create(\Drupal::getContainer());
@@ -217,14 +217,14 @@ final class StoryboardExportController extends ControllerBase {
         $duration = array_sum(array_column($frames, 'duration'));
         // Use the same complete generated subtitles as the preview/export.
         // FFmpeg later muxes this SRT as a selectable soft subtitle stream.
-        $subs = $controller->subtitleFileContents($board, $frames, $duration, TRUE);
+        $subs = $includeSubtitles ? $controller->subtitleFileContents($board, $frames, $duration, TRUE) : '';
         if ($subs !== '' && file_put_contents("$dir/subs.srt", $subs) === FALSE) {
           throw new \RuntimeException('Cannot write subtitles.');
         }
         $state = [
           'duration' => $duration,
           'dimensions' => $controller->videoDimensions((string) $board->get('aspect_ratio')->value),
-          'music' => $controller->storyboardAudioPath($board),
+          'music' => $includeAudio ? $controller->storyboardAudioPath($board) : NULL,
           'index' => 0, 'offset' => 0, 'parts' => 0, 'render_started' => microtime(TRUE),
         ];
         foreach ($frames as $frame) {

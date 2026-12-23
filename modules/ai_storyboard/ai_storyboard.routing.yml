@@ -93,7 +93,8 @@ ai_storyboard.last_rendered_video:
 ai_storyboard.download_video:
   path: '/admin/content/ai-storyboard/{ai_storyboard}/export/video'
   defaults:
-    _controller: '\Drupal\ai_storyboard\Controller\StoryboardExportController::downloadVideo'
+    _form: '\Drupal\ai_storyboard\Form\StoryboardVideoExportForm'
+    _title: 'Download storyboard MP4'
   requirements:
     _csrf_token: 'TRUE'
     _entity_access: 'ai_storyboard.view'
