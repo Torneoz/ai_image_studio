@@ -57,8 +57,16 @@ final class YouTubeVideoUploader {
     $tokenData = json_decode((string) $tokenResponse->getBody(), TRUE) ?: [];
     $accessToken = (string) ($tokenData['access_token'] ?? '');
     if ($tokenResponse->getStatusCode() < 200 || $tokenResponse->getStatusCode() >= 300 || $accessToken === '') {
-      $message = (string) ($tokenData['error_description'] ?? $tokenData['error'] ?? 'Google did not return an access token.');
-      throw new \RuntimeException('YouTube authorization failed: ' . $message);
+      $errorCode = (string) ($tokenData['error'] ?? 'unknown_error');
+      $message = (string) ($tokenData['error_description'] ?? 'Google did not return an access token.');
+      $guidance = match ($errorCode) {
+        'unauthorized_client' => 'This refresh token may belong to another OAuth client. Create it using the same client ID and secret configured on this site, with the YouTube upload scope.',
+        'invalid_client' => 'Check that the OAuth client ID and client secret belong to the same Google Cloud OAuth client.',
+        'invalid_grant' => 'The refresh token may be expired, revoked, or issued to another OAuth client. Reauthorize and install the new refresh token.',
+        default => '',
+      };
+      $details = sprintf('YouTube authorization failed (HTTP %d, %s): %s', $tokenResponse->getStatusCode(), $errorCode, $message);
+      throw new \RuntimeException($details . ($guidance !== '' ? ' ' . $guidance : ''));
     }
 
     $metadata = [
