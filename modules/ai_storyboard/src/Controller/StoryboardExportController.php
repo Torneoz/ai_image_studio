@@ -340,7 +340,11 @@ final class StoryboardExportController extends ControllerBase {
         array_push($cmd, '-map', $subtitleInput, '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
       }
       array_push($cmd, '-t', (string) $state['duration'], '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
-      self::encode($cmd, $dir);
+      // The final pass may re-encode every frame when shot transitions are
+      // enabled. Give long projects enough time to finish instead of applying
+      // the short per-shot timeout to the complete video.
+      $final_encode_timeout = max(120.0, ((float) $state['duration'] * 4) + 60);
+      self::encode($cmd, $dir, $final_encode_timeout);
       if ($subtitles) {
         self::centerMovTextSubtitleTrack("$dir/result.mp4", $state['dimensions'][0], $state['dimensions'][1]);
       }
@@ -453,9 +457,9 @@ final class StoryboardExportController extends ControllerBase {
     return [implode(';', $graph), $video, $audio];
   }
 
-  private static function encode(array $cmd, string $dir): void {
+  private static function encode(array $cmd, string $dir, ?float $timeout = 120.0): void {
     $process = new Process($cmd, $dir);
-    $process->setTimeout(120);
+    $process->setTimeout($timeout);
     $process->mustRun();
     clearstatcache();
     if (!filesize($dir . '/' . end($cmd))) {
