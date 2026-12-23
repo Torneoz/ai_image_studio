@@ -397,7 +397,7 @@ final class StoryboardExportController extends ControllerBase {
   public function downloadSubtitles(object $ai_storyboard): Response|RedirectResponse {
     try {
       $frames = $this->subtitleTimelineFrames($ai_storyboard);
-      $duration = array_sum(array_column($frames, 'duration'));
+      $duration = $this->subtitleDuration($ai_storyboard, $frames);
       $contents = $this->subtitleFileContents($ai_storyboard, $frames, $duration, TRUE);
       if ($contents === '') {
         throw new \RuntimeException('No dialogue was found in the saved shots or screenplay.');
@@ -420,7 +420,7 @@ final class StoryboardExportController extends ControllerBase {
     return $this->subtitleFileContents(
       $ai_storyboard,
       $frames,
-      array_sum(array_column($frames, 'duration')),
+      $this->subtitleDuration($ai_storyboard, $frames),
       TRUE,
     );
   }
@@ -522,10 +522,16 @@ final class StoryboardExportController extends ControllerBase {
 
   /** Creates estimated SRT cues from screenplay dialogue or shot dialogue. */
   private function subtitleFileContents(object $storyboard, array $frames, float $timeline_duration, bool $prefer_script_dialogue = FALSE): string {
-    if ($frames === [] || $timeline_duration <= 0) {
+    if ($timeline_duration <= 0) {
       return '';
     }
     $script_text = (string) $storyboard->get('script')->value;
+    if ($prefer_script_dialogue && trim($script_text) !== '') {
+      return $this->formatSubtitleCues($this->weightedSubtitleCues($script_text, 0, $timeline_duration));
+    }
+    if ($frames === []) {
+      return '';
+    }
     $script_entity = $storyboard->get('script_entity_id')->entity;
     $narration_mode = $script_entity && $script_entity->get('writing_mode')->value === 'narration';
     $script_dialogue = [];
@@ -598,6 +604,11 @@ final class StoryboardExportController extends ControllerBase {
       }
     }
 
+    return $this->formatSubtitleCues($cues);
+  }
+
+  /** Formats subtitle cues as a complete SRT document. */
+  private function formatSubtitleCues(array $cues): string {
     $srt = '';
     foreach ($cues as $index => $cue) {
       $srt .= ($index + 1) . "\n"
@@ -605,6 +616,32 @@ final class StoryboardExportController extends ControllerBase {
         . $cue['text'] . "\n\n";
     }
     return $srt;
+  }
+
+  /** Uses the supplied audio duration, falling back to the storyboard timeline. */
+  private function subtitleDuration(object $storyboard, array $frames): float {
+    $audio = $this->storyboardAudioPath($storyboard);
+    if ($audio === NULL && $storyboard->hasField('script_source_audio')) {
+      $file = $storyboard->get('script_source_audio')->entity;
+      if ($file instanceof FileInterface) {
+        $path = $this->fileSystem->realpath($file->getFileUri());
+        $audio = $path !== FALSE && is_file($path) ? $path : NULL;
+      }
+    }
+    if ($audio !== NULL) {
+      if ((new ExecutableFinder())->find('ffprobe') === NULL) {
+        throw new \RuntimeException('FFprobe is required to read the supplied audio duration.');
+      }
+      $probe = new Process(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $audio]);
+      $probe->setTimeout(30);
+      $probe->run();
+      $duration = (float) trim($probe->getOutput());
+      if (!$probe->isSuccessful() || $duration <= 0) {
+        throw new \RuntimeException('The supplied audio duration could not be read.');
+      }
+      return $duration;
+    }
+    return array_sum(array_column($frames, 'duration'));
   }
 
   /** Splits readable text into two-line cues and distributes them by length. */
