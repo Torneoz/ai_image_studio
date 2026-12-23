@@ -1,0 +1,12 @@
+.ai-storyboard-generation-context-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.25rem;
+  row-gap: 0.5rem;
+  margin-block: 0 1.5rem;
+}
+
+.ai-storyboard-generation-context-links > a {
+  display: inline-block;
+}

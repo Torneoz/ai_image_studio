@@ -84,10 +84,13 @@ final class GenerateShotForm extends FormBase {
         Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $this->storyboard->id()]),
       )->toRenderable(),
     ];
-    if ($scene = $this->shot->get('scene_id')->entity) {
+    if ($scene = $this->resolveShotScene()) {
       $form['context_links']['scene'] = Link::fromTextAndUrl(
-        $this->t('View scene: @title', ['@title' => $scene->label()]),
-        $scene->toUrl('canonical'),
+        $this->t('View Scene @number: @title', [
+          '@number' => $scene->get('scene_number')->value,
+          '@title' => $scene->label(),
+        ]),
+        Url::fromRoute('entity.ai_storyboard_scene.canonical', ['ai_storyboard_scene' => $scene->id()]),
       )->toRenderable();
     }
     $form['image_model'] = [
@@ -120,6 +123,29 @@ final class GenerateShotForm extends FormBase {
       '#attributes' => ['class' => ['button']],
     ];
     return $form;
+  }
+
+  /** Resolves the Scene belonging to this shot's project and scene number. */
+  private function resolveShotScene(): ?object {
+    $scene = $this->shot->get('scene_id')->entity;
+    $scene_number = (int) $this->shot->get('scene_number')->value;
+    if ($scene
+      && (int) $scene->get('storyboard_id')->target_id === (int) $this->storyboard->id()
+      && ($scene_number < 1 || (int) $scene->get('scene_number')->value === $scene_number)) {
+      return $scene;
+    }
+    if ($scene_number < 1) {
+      return NULL;
+    }
+    $storage = \Drupal::entityTypeManager()->getStorage('ai_storyboard_scene');
+    $ids = $storage->getQuery()
+      ->accessCheck(TRUE)
+      ->condition('storyboard_id', $this->storyboard->id())
+      ->condition('scene_number', $scene_number)
+      ->sort('id', 'DESC')
+      ->range(0, 1)
+      ->execute();
+    return $ids ? $storage->load(reset($ids)) : NULL;
   }
 
   /**

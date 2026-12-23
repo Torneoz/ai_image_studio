@@ -4,6 +4,9 @@ workspace:
       css/storyboard.css: {}
 
 generate_shot:
+  css:
+    theme:
+      css/generate-shot.css: {}
   js:
     js/generate-shot.js: {}
   dependencies:
