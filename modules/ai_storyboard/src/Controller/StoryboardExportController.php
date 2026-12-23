@@ -215,7 +215,9 @@ final class StoryboardExportController extends ControllerBase {
           throw new \RuntimeException('Cannot create render directory.');
         }
         $duration = array_sum(array_column($frames, 'duration'));
-        $subs = $controller->subtitleFileContents($board, $frames, $duration);
+        // Use the same complete generated subtitles as the preview/export.
+        // FFmpeg later muxes this SRT as a selectable soft subtitle stream.
+        $subs = $controller->subtitleFileContents($board, $frames, $duration, TRUE);
         if ($subs !== '' && file_put_contents("$dir/subs.srt", $subs) === FALSE) {
           throw new \RuntimeException('Cannot write subtitles.');
         }
