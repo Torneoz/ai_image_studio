@@ -755,6 +755,33 @@ final class StoryboardForm extends FormBase {
     $form_state->setRebuild();
   }
 
+  /** Generates or regenerates the image for one saved Scene Card. */
+  public function generateSceneCardImage(array &$form, FormStateInterface $form_state): void {
+    $trigger = $form_state->getTriggeringElement();
+    $scene_id = (int) ($trigger['#scene_card_id'] ?? 0);
+    $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
+    $scene = $this->entityTypeManager->getStorage('ai_storyboard_scene')->load($scene_id);
+    if (!$board || !$scene || (int) $scene->get('storyboard_id')->target_id !== (int) $board->id() || !$board->access('update') || !$scene->access('update')) {
+      $this->messenger()->addError($this->t('You cannot generate an image for this Scene Card.'));
+      $form_state->setRebuild();
+      return;
+    }
+    try {
+      $turn = $this->manager->generateSceneCard($board, $scene);
+      if ($turn->get('status')->value === 'completed' && $turn->get('image')->entity) {
+        $this->messenger()->addStatus($this->t('Scene Card image generated for @scene.', ['@scene' => $scene->label()]));
+      }
+      else {
+        $error = trim((string) $turn->get('error_message')->value) ?: $this->t('The provider did not return an image.');
+        $this->messenger()->addError($this->t('Scene Card image generation failed for @scene: @error', ['@scene' => $scene->label(), '@error' => $error]));
+      }
+    }
+    catch (\Throwable $exception) {
+      $this->messenger()->addError($this->t('Scene Card image generation failed for @scene: @error', ['@scene' => $scene->label(), '@error' => $exception->getMessage()]));
+    }
+    $form_state->setRebuild();
+  }
+
   /** Generates one representative sample image for each saved Scene. */
   public function generateSceneCards(array &$form, FormStateInterface $form_state): void {
     $board = $this->entityTypeManager->getStorage('ai_storyboard')->load($form_state->get('storyboard_id'));
@@ -1171,6 +1198,15 @@ final class StoryboardForm extends FormBase {
           '#plain_text' => $this->t('Sample image not generated yet. Run Generate Scene Cards to create it.'),
         ];
       }
+      $form['scene_cards']['grid'][$cardKey]['generate_image'] = [
+        '#type' => 'submit',
+        '#value' => $image ? $this->t('Regenerate image') : $this->t('Generate image'),
+        '#submit' => ['::generateSceneCardImage'],
+        '#limit_validation_errors' => [],
+        '#scene_card_id' => (int) $scene->id(),
+        '#access' => $scene->access('update') && $board->access('update'),
+        '#attributes' => ['class' => ['button']],
+      ];
       $form['scene_cards']['grid'][$cardKey]['edit'] = $scene->toLink($this->t('Edit scene'))->toRenderable();
     }
     if (!$sceneIds) {
