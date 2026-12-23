@@ -8,6 +8,7 @@ use Drupal\ai_storyboard\Service\YouTubeVideoUploader;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /** Provides the storyboard YouTube upload form. */
@@ -35,9 +36,20 @@ final class UploadToYouTubeForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state, ?object $ai_storyboard = NULL): array {
     $form['storyboard_id'] = ['#type' => 'value', '#value' => $ai_storyboard?->id()];
     $latest = $ai_storyboard?->get('last_rendered_video')->entity;
+    $ready = TRUE;
     if (!$latest) {
-      $form['no_video'] = ['#type' => 'item', '#markup' => $this->t('There is no saved full MP4 for this project. Generate an MP4 first.')];
-      return $form;
+      $form['no_video'] = [
+        '#type' => 'item',
+        '#title' => $this->t('No saved MP4'),
+        '#markup' => $this->t('Generate an MP4 first. When the export finishes, return here to upload the saved file.'),
+      ];
+      $form['generate_video'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Generate MP4'),
+        '#url' => Url::fromRoute('ai_storyboard.download_video', ['ai_storyboard' => $ai_storyboard->id()]),
+        '#attributes' => ['class' => ['button']],
+      ];
+      $ready = FALSE;
     }
     if (!$this->uploader->isConfigured()) {
       $form['configuration'] = [
@@ -45,6 +57,9 @@ final class UploadToYouTubeForm extends FormBase {
         '#title' => $this->t('YouTube OAuth is not configured'),
         '#markup' => $this->t('Configure YOUTUBE_OAUTH_CLIENT_ID, YOUTUBE_OAUTH_CLIENT_SECRET, and YOUTUBE_OAUTH_REFRESH_TOKEN before uploading. These credentials need the YouTube upload permission.'),
       ];
+      $ready = FALSE;
+    }
+    if (!$ready) {
       return $form;
     }
 

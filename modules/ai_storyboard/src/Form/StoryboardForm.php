@@ -414,14 +414,12 @@ final class StoryboardForm extends FormBase {
         ]),
         '#attributes' => ['class' => ['button']],
       ];
-      if ($latest_video) {
-        $form['storyboard_actions']['buttons']['imaging']['upload_youtube'] = [
-          '#type' => 'link',
-          '#title' => $this->t('Upload to YouTube'),
-          '#url' => Url::fromRoute('ai_storyboard.upload_youtube', ['ai_storyboard' => $ai_storyboard->id()]),
-          '#attributes' => ['class' => ['button']],
-        ];
-      }
+      $form['storyboard_actions']['buttons']['imaging']['upload_youtube'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Upload to YouTube'),
+        '#url' => Url::fromRoute('ai_storyboard.upload_youtube', ['ai_storyboard' => $ai_storyboard->id()]),
+        '#attributes' => ['class' => ['button']],
+      ];
       $form['storyboard_actions']['buttons']['imaging']['download_audio_length'] = [
         '#type' => 'link',
         '#title' => $this->t('Download MP4 — narration duration'),
