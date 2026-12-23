@@ -105,8 +105,8 @@ final class NarrativeContext {
       $parts[] = 'CHARACTERS VISIBLE IN THIS SHOT: ' . implode(', ', $visible_names) . '. Do not show other characters.';
     }
     foreach ($this->cast($shot) as $member) {
-      $parts[] = 'CHARACTER: ' . $member->label();
-      foreach (['bible_snapshot' => 'PINNED CHARACTER BIBLE', 'overrides' => 'PROJECT CHARACTER OVERRIDES'] + ($video ? ['voice_snapshot' => 'VOICE'] : []) as $field => $label) {
+      $parts[] = 'CHARACTER CARD: ' . $member->label();
+      foreach (['bible_snapshot' => 'CHARACTER CARD DESCRIPTION', 'overrides' => 'CHARACTER CARD OVERRIDES'] + ($video ? ['voice_snapshot' => 'VOICE'] : []) as $field => $label) {
         $value = trim((string) $member->get($field)->value);
         if ($value !== '') {
           $parts[] = $label . ': ' . $value;

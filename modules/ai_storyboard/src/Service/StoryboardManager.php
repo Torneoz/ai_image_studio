@@ -71,11 +71,9 @@ final class StoryboardManager {
   public function generateShot(object $storyboard, object $shot, array $badge_settings = [], bool $queue = FALSE): object {
     $session = $this->prepareSession($storyboard);
     $after_prompt = trim((string) $storyboard->get('after_prompt')->value);
-    // Keep character identity near the front so budget compaction cannot drop
-    // the canonical bible before the shot-specific visual direction.
     $prompt = StoryboardPromptBudget::fit([
       'Create one production storyboard keyframe. No text, lettering, borders, split panels, or captions.',
-      'CHARACTER BIBLE — use these canonical identities for every character shown. Preserve their appearance, age, clothing, colors, accessories, and distinguishing traits. Do not invent or alter character designs: ' . $storyboard->get('character_bible')->value,
+      'CHARACTER DESIGN SOURCE: Use the Character Cards supplied for the characters visible in this shot as the authoritative identity and appearance reference. Preserve their described traits and do not add conflicting character designs. Do not use the full project Character Bible for this shot.',
       'VISUAL STYLE: ' . $storyboard->get('visual_style')->value,
       'ASPECT RATIO: ' . $storyboard->get('aspect_ratio')->value,
       'THIS SHOT: ' . $shot->get('image_prompt')->value,

@@ -3,13 +3,20 @@
 declare(strict_types=1);
 
 $manager = file_get_contents(__DIR__ . '/../src/Service/StoryboardManager.php');
-if (!is_string($manager)) {
-  throw new RuntimeException('Could not read StoryboardManager.');
+$narrative = file_get_contents(__DIR__ . '/../src/Service/NarrativeContext.php');
+if (!is_string($manager) || !is_string($narrative)) {
+  throw new RuntimeException('Could not read keyframe prompt sources.');
 }
-$bible = strpos($manager, "'CHARACTER BIBLE — use these canonical identities for every character shown.");
+$cards = strpos($manager, "'CHARACTER DESIGN SOURCE: Use the Character Cards supplied for the characters visible in this shot");
+$full_bible = strpos($manager, "'CHARACTER BIBLE — use these canonical identities for every character shown.");
 $shot = strpos($manager, "'THIS SHOT: ' . \$shot->get('image_prompt')->value");
-if ($bible === FALSE || $shot === FALSE || $bible >= $shot) {
-  throw new RuntimeException('The canonical character bible must be included ahead of shot-specific prompt context.');
+if ($cards === FALSE || $shot === FALSE || $cards >= $shot || $full_bible !== FALSE) {
+  throw new RuntimeException('Keyframe prompts must use shot Character Cards instead of the full Character Bible.');
+}
+foreach (["'CHARACTER CARD: '", "'CHARACTER CARD DESCRIPTION'", "'CHARACTER CARD OVERRIDES'"] as $card_detail) {
+  if (!str_contains($narrative, $card_detail)) {
+    throw new RuntimeException('Shot Character Cards must contribute their pinned description and project overrides.');
+  }
 }
 
-echo "Keyframe character bible smoke test passed.\n";
+echo "Keyframe Character Card prompt smoke test passed.\n";
