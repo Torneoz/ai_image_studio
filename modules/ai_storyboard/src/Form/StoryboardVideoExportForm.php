@@ -23,7 +23,7 @@ final class StoryboardVideoExportForm extends FormBase {
       throw new \InvalidArgumentException('A storyboard is required for video export.');
     }
     $has_audio = $ai_storyboard->hasField('audio_media') && (bool) $ai_storyboard->get('audio_media')->entity;
-    $has_script = trim((string) $ai_storyboard->get('script')->value) !== '';
+    $has_subtitle_source = trim((string) $ai_storyboard->get('script')->value) !== '' || $this->hasShotDialogue($ai_storyboard);
     $shot_duration = $this->estimateShotDuration($ai_storyboard);
     $audio_duration = $has_audio ? $this->estimateAudioDuration($ai_storyboard) : NULL;
     $shot_label = $this->t('Use shot durations — estimated @duration', ['@duration' => $this->formatDuration($shot_duration)]);
@@ -63,7 +63,7 @@ final class StoryboardVideoExportForm extends FormBase {
     $form['settings']['include_subtitles'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Include generated subtitles as a soft subtitle track'),
-      '#default_value' => $has_script,
+      '#default_value' => $has_subtitle_source,
       '#description' => $this->t('Uses the saved Script to generate a selectable subtitle track. It will not be burned into the picture.'),
     ];
     $form['actions']['submit'] = [
@@ -78,6 +78,21 @@ final class StoryboardVideoExportForm extends FormBase {
       '#attributes' => ['class' => ['button']],
     ];
     return $form;
+  }
+
+  /** Checks whether the script or any shot can generate subtitle cues. */
+  private function hasShotDialogue(object $storyboard): bool {
+    $storage = \Drupal::entityTypeManager()->getStorage('ai_storyboard_shot');
+    $ids = $storage->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('storyboard_id', $storyboard->id())
+      ->execute();
+    foreach ($storage->loadMultiple($ids) as $shot) {
+      if (trim((string) $shot->get('dialogue')->value) !== '') {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /** Estimates the timeline by summing saved shot durations. */
