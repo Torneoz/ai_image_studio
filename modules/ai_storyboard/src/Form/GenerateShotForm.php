@@ -199,17 +199,22 @@ final class GenerateShotForm extends FormBase {
     }
     $error = (string) $form_state->get('render_error');
     $turn_id = (int) $form_state->get('render_turn_id');
+    $render_status = (string) $form_state->get('render_status');
+    $pending = in_array($render_status, ['queued', 'processing', 'pending'], TRUE);
     if ($error === '' && $turn_id === 0) {
       return ['#type' => 'container', '#attributes' => ['id' => 'ai-storyboard-generate-shot-result']];
     }
+    $message_class = $error !== '' || (!$pending && !$form_state->get('render_success'))
+      ? 'messages--error'
+      : ($pending ? 'messages--warning' : 'messages--status');
     $result = [
       '#type' => 'container',
       '#attributes' => [
         'id' => 'ai-storyboard-generate-shot-result',
-        'class' => ['messages', $error !== '' || !$form_state->get('render_success') ? 'messages--error' : 'messages--status', 'ai-storyboard-generation-result'],
+        'class' => ['messages', $message_class, 'ai-storyboard-generation-result'],
       ],
     ];
-    if (in_array((string) $form_state->get('render_status'), ['queued', 'processing'], TRUE)) {
+    if ($pending) {
       $result['#attributes']['class'][] = 'ai-storyboard-render-pending';
       $result['title'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Keyframe queued')];
       $result['message'] = ['#plain_text' => $this->t('The provider is rendering this keyframe. This panel will update automatically with the result or full error details.')];

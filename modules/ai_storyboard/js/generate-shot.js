@@ -22,7 +22,7 @@
   }
 
   function updateResult(box, data) {
-    box.classList.remove('ai-storyboard-render-pending', 'messages--warning');
+    box.classList.remove('ai-storyboard-render-pending', 'messages--warning', 'messages--status', 'messages--error');
     box.classList.add(data.status === 'completed' ? 'messages--status' : 'messages--error');
     box.replaceChildren();
     const heading = document.createElement('h2');
@@ -105,6 +105,7 @@
                 return;
               }
               box.classList.remove('ai-storyboard-render-pending');
+              box.classList.remove('messages--warning', 'messages--status');
               box.classList.add('messages--error');
               const heading = document.createElement('h2');
               heading.textContent = Drupal.t('Could not check keyframe status');
