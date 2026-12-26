@@ -1,0 +1,7 @@
+ai_storyboard_billing.settings:
+  path: '/admin/config/ai/storyboard-billing'
+  defaults:
+    _form: '\Drupal\ai_storyboard_billing\Form\BillingSettingsForm'
+    _title: 'AI Storyboard Billing settings'
+  requirements:
+    _permission: 'administer ai storyboard billing'

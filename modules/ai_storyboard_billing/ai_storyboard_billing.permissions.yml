@@ -1,0 +1,4 @@
+administer ai storyboard billing:
+  title: 'Administer AI Storyboard Billing settings'
+  description: 'Configure provider-key options for AI Storyboard Billing.'
+  restrict access: true
