@@ -4,7 +4,7 @@ services:
     arguments: ['@key.repository', '@config.factory']
   ai_storyboard_billing.credential_manager:
     class: Drupal\ai_storyboard_billing\Service\ProviderCredentialManager
-    arguments: ['@entity_type.manager', '@user.data', '@current_user', '@config.factory', '@ai_storyboard_billing.credential_vault', '@ai.provider']
+    arguments: ['@entity_type.manager', '@user.data', '@current_user', '@config.factory', '@ai_storyboard_billing.credential_vault', '@ai.provider', '@cache.data']
   ai_storyboard_billing.provider_authentication_subscriber:
     class: Drupal\ai_storyboard_billing\EventSubscriber\ProviderAuthenticationSubscriber
     arguments: ['@ai_storyboard_billing.credential_manager']

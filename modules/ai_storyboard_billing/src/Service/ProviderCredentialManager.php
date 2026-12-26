@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\ai_storyboard_billing\Service;
 
 use Drupal\ai\AiProviderPluginManager;
+use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -22,6 +23,7 @@ final class ProviderCredentialManager {
     private readonly ConfigFactoryInterface $configFactory,
     private readonly CredentialVault $vault,
     private readonly AiProviderPluginManager $providerManager,
+    private readonly CacheBackendInterface $cache,
   ) {}
 
   /**
@@ -84,18 +86,30 @@ final class ProviderCredentialManager {
   /**
    * Returns models available through this user's saved credential.
    */
-  public function getCredentialModels(object $connection, ?string $operation_type = NULL): array {
+  public function getCredentialModels(
+    object $connection,
+    ?string $operation_type = NULL,
+    bool $use_cache = TRUE,
+  ): array {
+    $encrypted_secret = (string) $connection->get('encrypted_secret')->value;
+    $cache_id = 'ai_storyboard_billing:models:' . (int) $connection->id()
+      . ':' . hash('sha256', $encrypted_secret)
+      . ':' . ($operation_type ?? 'all');
+    if ($use_cache && ($cached = $this->cache->get($cache_id))) {
+      return $cached->data;
+    }
     $provider_id = (string) $connection->get('provider_id')->value;
     if (!$this->providerManager->hasDefinition($provider_id)) {
       throw new \RuntimeException('The provider module for this saved connection is no longer enabled.');
     }
-    $secret = $this->vault->decrypt(
-      (string) $connection->get('encrypted_secret')->value,
-      (string) $connection->get('encryption_key_id')->value,
-    );
+    $secret = $this->vault->decrypt($encrypted_secret, (string) $connection->get('encryption_key_id')->value);
     $provider = $this->providerManager->createInstance($provider_id);
     $provider->setAuthentication($secret);
-    return $provider->getConfiguredModels($operation_type);
+    $models = $provider->getConfiguredModels($operation_type);
+    if ($use_cache && $models) {
+      $this->cache->set($cache_id, $models, time() + 900, $connection->getCacheTags());
+    }
+    return $models;
   }
 
   /**

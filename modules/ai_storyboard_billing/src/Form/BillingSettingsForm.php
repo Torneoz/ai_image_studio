@@ -55,6 +55,19 @@ final class BillingSettingsForm extends ConfigFormBase {
   /**
    * {@inheritdoc}
    */
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    if ($form_state->getValue('allow_user_provider_keys') && !$form_state->getValue('credential_encryption_key')) {
+      $form_state->setErrorByName(
+        'credential_encryption_key',
+        $this->t('Select a Key-managed encryption key before enabling user provider keys.'),
+      );
+    }
+    parent::validateForm($form, $form_state);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $this->config('ai_storyboard_billing.settings')
       ->set('allow_user_provider_keys', (bool) $form_state->getValue('allow_user_provider_keys'))

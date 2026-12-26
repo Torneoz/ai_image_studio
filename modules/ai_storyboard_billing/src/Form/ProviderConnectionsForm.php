@@ -303,7 +303,7 @@ final class ProviderConnectionsForm extends FormBase {
       return;
     }
     try {
-      $models = $this->credentialManager->getCredentialModels($connection);
+      $models = $this->credentialManager->getCredentialModels($connection, NULL, FALSE);
       $connection->set('status', 'valid');
       $connection->set('last_tested', time());
       $connection->save();
