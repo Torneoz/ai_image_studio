@@ -232,7 +232,12 @@ final class ProviderConnectionsForm extends FormBase {
    */
   public function saveMode(array &$form, FormStateInterface $form_state): void {
     $uid = (int) $this->targetUser->id();
-    $this->userData->set('ai_storyboard_billing', $uid, 'use_personal_keys', (bool) $form_state->getValue('use_personal_keys'));
+    $this->userData->set(
+      'ai_storyboard_billing',
+      $uid,
+      'use_personal_keys',
+      (bool) $form_state->getValue(['mode', 'use_personal_keys']),
+    );
     $this->messenger()->addStatus($this->t('Provider billing mode saved.'));
   }
 

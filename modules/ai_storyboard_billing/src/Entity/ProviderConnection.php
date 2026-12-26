@@ -7,6 +7,8 @@ namespace Drupal\ai_storyboard_billing\Entity;
 use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\user\EntityOwnerInterface;
+use Drupal\user\EntityOwnerTrait;
 
 /**
  * Stores one tenant-owned connection to an AI provider.
@@ -26,7 +28,9 @@ use Drupal\Core\Field\BaseFieldDefinition;
  *   }
  * )
  */
-final class ProviderConnection extends ContentEntityBase {
+final class ProviderConnection extends ContentEntityBase implements EntityOwnerInterface {
+
+  use EntityOwnerTrait;
 
   /**
    * {@inheritdoc}
