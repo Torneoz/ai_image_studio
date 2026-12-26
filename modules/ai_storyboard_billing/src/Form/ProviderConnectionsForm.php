@@ -33,7 +33,7 @@ final class ProviderConnectionsForm extends FormBase {
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly DateFormatterInterface $dateFormatter,
     private readonly UserDataInterface $userData,
-    private readonly ConfigFactoryInterface $configFactory,
+    private readonly ConfigFactoryInterface $billingConfigFactory,
     private readonly ProviderCredentialManager $credentialManager,
     private readonly AiProviderPluginManager $providerManager,
   ) {}
@@ -78,7 +78,7 @@ final class ProviderConnectionsForm extends FormBase {
       throw new \InvalidArgumentException('A user account is required to manage provider connections.');
     }
     $this->targetUser = $user;
-    $settings = $this->configFactory->get('ai_storyboard_billing.settings');
+    $settings = $this->billingConfigFactory->get('ai_storyboard_billing.settings');
     $enabled = (bool) $settings->get('allow_user_provider_keys');
     $uid = (int) $user->id();
 
