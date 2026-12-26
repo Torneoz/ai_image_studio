@@ -60,6 +60,14 @@ final class ProviderConnectionsForm extends FormBase {
   }
 
   /**
+   * {@inheritdoc}
+   *
+   * This form uses explicit submit handlers for each operation button.
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state): void {
+  }
+
+  /**
    * Checks that a user can manage their own connections or administer them.
    */
   public static function access(AccountInterface $account, UserInterface $user): AccessResult {
