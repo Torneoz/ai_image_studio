@@ -1,0 +1,9 @@
+name: 'AI Storyboard Billing'
+type: module
+description: 'Provides account-level provider credentials and billing controls for AI Storyboard.'
+package: 'AI'
+core_version_requirement: ^10.3 || ^11
+dependencies:
+  - ai_image_studio:ai_image_studio
+  - ai_image_studio:ai_storyboard
+  - key:key
