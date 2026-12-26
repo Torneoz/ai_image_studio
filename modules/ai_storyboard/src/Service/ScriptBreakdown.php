@@ -31,7 +31,7 @@ final class ScriptBreakdown {
     }
     $provider = $this->providerManager->createInstance($parts[0], ['http_client_options' => ['timeout' => $this->getRequestTimeout()]]);
     $model = $this->providerManager->getModelNameFromSimpleOption($modelOption);
-    if (!$provider->isUsable() || $model === '') {
+    if ((!$provider->isUsable() && !$this->usingPersonalProviderKeys()) || $model === '') {
       throw new \InvalidArgumentException('The selected chat model is unavailable.');
     }
     $input = new ChatInput([new ChatMessage('user', $bible)]);
@@ -58,6 +58,12 @@ final class ScriptBreakdown {
   /**
    * Returns configured chat provider/model options. */
   public function getModelOptions(): array {
+    if (\Drupal::hasService('ai_storyboard_billing.credential_manager')) {
+      $credentials = \Drupal::service('ai_storyboard_billing.credential_manager');
+      if ($credentials->usesPersonalKeys()) {
+        return $credentials->getUserModelOptions('chat');
+      }
+    }
     return $this->providerManager->getSimpleProviderModelOptions('chat', TRUE);
   }
 
@@ -85,7 +91,7 @@ final class ScriptBreakdown {
       ],
     ]);
     $model = $this->providerManager->getModelNameFromSimpleOption($modelOption);
-    if (!$provider->isUsable() || $model === '') {
+    if ((!$provider->isUsable() && !$this->usingPersonalProviderKeys()) || $model === '') {
       throw new \InvalidArgumentException('The selected chat provider/model is unavailable.');
     }
 
@@ -200,6 +206,14 @@ final class ScriptBreakdown {
       return $matches[1];
     }
     return $text;
+  }
+
+  /**
+   * Returns whether the current request is using the user's provider keys.
+   */
+  private function usingPersonalProviderKeys(): bool {
+    return \Drupal::hasService('ai_storyboard_billing.credential_manager')
+      && \Drupal::service('ai_storyboard_billing.credential_manager')->usesPersonalKeys();
   }
 
 }

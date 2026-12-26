@@ -35,8 +35,18 @@ final class BillingSettingsForm extends ConfigFormBase {
     $form['allow_user_provider_keys'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Allow users to configure their own provider keys'),
-      '#description' => $this->t('This is a rollout setting for customer-owned provider connections. User connection management and request-time key routing are not implemented yet.'),
+      '#description' => $this->t('When enabled, users can save provider credentials on their account and choose to use their own provider accounts for matching AI operations.'),
       '#default_value' => $config->get('allow_user_provider_keys') ?? FALSE,
+    ];
+
+    $form['credential_encryption_key'] = [
+      '#type' => 'key_select',
+      '#title' => $this->t('Credential encryption key'),
+      '#key_filters' => ['type_group' => 'encryption'],
+      '#default_value' => $config->get('credential_encryption_key') ?? '',
+      '#description' => $this->t('Select a Key-managed encryption key stored outside exported configuration, such as in an environment variable, protected file, or external secret store. Keep the selected key available when rotating it because existing credentials record which key encrypted them.'),
+      '#required' => FALSE,
+      '#empty_option' => $this->t('- Not configured -'),
     ];
 
     return parent::buildForm($form, $form_state);
@@ -48,6 +58,7 @@ final class BillingSettingsForm extends ConfigFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $this->config('ai_storyboard_billing.settings')
       ->set('allow_user_provider_keys', (bool) $form_state->getValue('allow_user_provider_keys'))
+      ->set('credential_encryption_key', (string) $form_state->getValue('credential_encryption_key'))
       ->save();
 
     parent::submitForm($form, $form_state);

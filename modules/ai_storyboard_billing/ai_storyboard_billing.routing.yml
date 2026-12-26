@@ -5,3 +5,15 @@ ai_storyboard_billing.settings:
     _title: 'AI Storyboard Billing settings'
   requirements:
     _permission: 'administer ai storyboard billing'
+
+ai_storyboard_billing.account_keys:
+  path: '/user/{user}/ai-provider-keys'
+  defaults:
+    _form: '\Drupal\ai_storyboard_billing\Form\ProviderConnectionsForm'
+    _title: 'My AI provider keys'
+  requirements:
+    _custom_access: '\Drupal\ai_storyboard_billing\Form\ProviderConnectionsForm::access'
+  options:
+    parameters:
+      user:
+        type: entity:user

@@ -1,1 +1,2 @@
 allow_user_provider_keys: false
+credential_encryption_key: ''

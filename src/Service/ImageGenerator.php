@@ -80,6 +80,12 @@ final class ImageGenerator {
    * Returns configured provider/model options for an operation.
    */
   public function getModelOptions(string $operation): array {
+    if (\Drupal::hasService('ai_storyboard_billing.credential_manager')) {
+      $credentials = \Drupal::service('ai_storyboard_billing.credential_manager');
+      if ($credentials->usesPersonalKeys()) {
+        return $credentials->getUserModelOptions($operation);
+      }
+    }
     $options = $this->providerManager->getSimpleProviderModelOptions($operation, TRUE);
     $provider_definitions = $this->providerManager->getProvidersForOperationType($operation, TRUE);
     foreach ($provider_definitions as $provider_id => $definition) {
@@ -117,6 +123,13 @@ final class ImageGenerator {
    * Returns the configured default option for an operation.
    */
   public function getDefaultModel(string $operation): string {
+    if (\Drupal::hasService('ai_storyboard_billing.credential_manager')) {
+      $credentials = \Drupal::service('ai_storyboard_billing.credential_manager');
+      if ($credentials->usesPersonalKeys()) {
+        $options = $credentials->getUserModelOptions($operation);
+        return (string) (array_key_first($options) ?? '');
+      }
+    }
     $options = $this->providerManager->getSimpleProviderModelOptions(
       $operation,
       FALSE,
@@ -809,8 +822,14 @@ final class ImageGenerator {
     array $payload = [],
   ): array {
     $provider = $this->providerManager->createInstance($provider_id);
-    $key_id = (string) $provider->getConfig()->get('api_key');
-    $api_key = $this->keyRepository->getKey($key_id)?->getKeyValue();
+    $api_key = NULL;
+    if (\Drupal::hasService('ai_storyboard_billing.credential_manager')) {
+      $api_key = \Drupal::service('ai_storyboard_billing.credential_manager')->getCredentialForCurrentUser($provider_id);
+    }
+    if ($api_key === NULL) {
+      $key_id = (string) $provider->getConfig()->get('api_key');
+      $api_key = $this->keyRepository->getKey($key_id)?->getKeyValue();
+    }
     if (!$api_key) {
       throw new \RuntimeException($this->translate('The configured xAI API key could not be loaded.'));
     }

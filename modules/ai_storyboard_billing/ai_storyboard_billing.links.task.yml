@@ -1,0 +1,5 @@
+ai_storyboard_billing.account_keys:
+  title: 'AI provider keys'
+  route_name: ai_storyboard_billing.account_keys
+  base_route: entity.user.canonical
+  weight: 20

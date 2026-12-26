@@ -116,6 +116,12 @@ final class NarrativeForm extends ContentEntityForm {
    */
   private function voiceModelOptions(): array {
     try {
+      if (\Drupal::hasService('ai_storyboard_billing.credential_manager')) {
+        $credentials = \Drupal::service('ai_storyboard_billing.credential_manager');
+        if ($credentials->usesPersonalKeys()) {
+          return $credentials->getUserModelOptions('text_to_speech');
+        }
+      }
       return \Drupal::service('ai.provider')->getSimpleProviderModelOptions('text_to_speech', FALSE);
     }
     catch (\Throwable) {
