@@ -1,0 +1,6 @@
+ai_storyboard_billing.settings:
+  title: 'AI Storyboard Billing'
+  description: 'Configure customer provider-key options for AI Storyboard.'
+  route_name: ai_storyboard_billing.settings
+  parent: system.admin_config
+  weight: 35

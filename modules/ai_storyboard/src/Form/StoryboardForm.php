@@ -16,6 +16,7 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
+use Drupal\file\FileInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -261,6 +262,76 @@ final class StoryboardForm extends FormBase {
     ];
     $form['project']['chat_model'] = ['#type' => 'select', '#title' => $this->t('Script breakdown model'), '#options' => $chat_options, '#required' => TRUE, '#default_value' => $ai_storyboard?->get('chat_model')->value ?: (string) array_key_first($chat_options)];
     $form['project']['image_model'] = ['#type' => 'select', '#title' => $this->t('Keyframe generation model'), '#options' => $image_options, '#required' => TRUE, '#default_value' => $ai_storyboard?->get('image_model')->value ?: (string) array_key_first($image_options)];
+    $form['thumbnail'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Thumbnail'),
+      '#open' => FALSE,
+      '#weight' => 7,
+      '#tree' => TRUE,
+      '#description' => $this->t('Choose or generate the image used as the project’s default thumbnail.'),
+    ];
+    $thumbnail_media = $ai_storyboard?->hasField('default_thumbnail')
+      ? $ai_storyboard->get('default_thumbnail')->entity
+      : NULL;
+    $generated_thumbnail_id = (int) $form_state->get('generated_thumbnail_id');
+    if ($generated_thumbnail_id) {
+      $thumbnail_media = $this->entityTypeManager->getStorage('media')->load($generated_thumbnail_id) ?: $thumbnail_media;
+    }
+    $media_bundle = (string) \Drupal::config('ai_image_studio.settings')->get('media_bundle');
+    $form['thumbnail']['default_thumbnail'] = [
+      '#type' => 'entity_autocomplete',
+      '#title' => $this->t('Default thumbnail Media'),
+      '#target_type' => 'media',
+      '#selection_settings' => $media_bundle !== '' ? ['target_bundles' => [$media_bundle]] : [],
+      '#default_value' => $thumbnail_media,
+      '#description' => $this->t('Choose an existing image Media item or generate one below with AI Image Studio.'),
+    ];
+    if ($thumbnail_media) {
+      $form['thumbnail']['preview'] = $this->buildThumbnailPreview($thumbnail_media);
+    }
+    $thumbnail_prompt = trim((string) ($ai_storyboard?->get('default_thumbnail_prompt')->value ?? ''));
+    if ($thumbnail_prompt === '') {
+      $thumbnail_prompt = implode("\n\n", array_filter([
+        'Create a polished 16:9 thumbnail image for the storyboard project “' . (string) ($ai_storyboard?->label() ?? '') . '”.',
+        trim((string) ($ai_storyboard?->get('creative_brief')->value ?? '')) !== ''
+          ? 'CREATIVE BRIEF: ' . trim((string) $ai_storyboard->get('creative_brief')->value)
+          : '',
+        'VISUAL STYLE: ' . (string) ($ai_storyboard?->get('visual_style')->value ?: 'cinematic'),
+        'Use a clear focal subject and strong composition that reads at small sizes. Do not include text, lettering, logos, borders, or a collage.',
+      ]));
+    }
+    $form['thumbnail']['prompt'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Thumbnail prompt'),
+      '#rows' => 5,
+      '#default_value' => $thumbnail_prompt,
+      '#description' => $this->t('This prompt is saved with the project and sent to the selected Image Studio model.'),
+    ];
+    $form['thumbnail']['image_model'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Image Studio model'),
+      '#options' => $image_options,
+      '#default_value' => $ai_storyboard?->get('image_model')->value ?: (string) array_key_first($image_options),
+      '#required' => TRUE,
+    ];
+    $form['thumbnail']['generate'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Generate default thumbnail'),
+      '#submit' => ['::generateDefaultThumbnail'],
+      '#limit_validation_errors' => [['thumbnail']],
+      '#disabled' => !$ai_storyboard || !$ai_storyboard->access('update') || !$image_options,
+      '#description' => !$ai_storyboard
+        ? $this->t('Save the project before generating a thumbnail.')
+        : $this->t('The thumbnail prompt and selected model are saved. Save other project edits first if they should affect the prompt defaults.'),
+    ];
+    if ($ai_storyboard?->get('studio_session_id')->entity) {
+      $form['thumbnail']['image_studio_link'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Open this project in AI Image Studio'),
+        '#url' => $ai_storyboard->get('studio_session_id')->entity->toUrl('canonical'),
+        '#attributes' => ['class' => ['button']],
+      ];
+    }
     $form['project']['status'] = ['#type' => 'select', '#title' => $this->t('Status'), '#options' => ['draft' => $this->t('Draft'), 'in_review' => $this->t('In review'), 'approved' => $this->t('Approved')], '#default_value' => $ai_storyboard?->get('status')->value ?? 'draft'];
     $form['prompt_bibles'] = [
       '#type' => 'details',
@@ -889,6 +960,82 @@ final class StoryboardForm extends FormBase {
     $this->runBreakdown($board, $form_state);
   }
 
+  /** Generates a thumbnail through AI Image Studio and attaches its Media. */
+  public function generateDefaultThumbnail(array &$form, FormStateInterface $form_state): void {
+    $id = (int) $form_state->get('storyboard_id');
+    $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
+    if (!$board || !$board->access('update')) {
+      $this->messenger()->addError($this->t('Save the project before generating its default thumbnail.'));
+      $form_state->setRebuild();
+      return;
+    }
+    $prompt = trim((string) $form_state->getValue(['thumbnail', 'prompt']));
+    $model = (string) $form_state->getValue(['thumbnail', 'image_model']);
+    $models = $this->imageGenerator->getModelOptions('text_to_image');
+    if ($prompt === '' || !isset($models[$model])) {
+      $this->messenger()->addError($this->t('Enter a thumbnail prompt and select an available Image Studio model.'));
+      $form_state->setRebuild();
+      return;
+    }
+    try {
+      $selected_thumbnail = $form_state->getValue(['thumbnail', 'default_thumbnail']);
+      if ($selected_thumbnail !== NULL) {
+        $board->set('default_thumbnail', $selected_thumbnail ?: NULL);
+      }
+      $board->set('default_thumbnail_prompt', $prompt);
+      $board->set('image_model', $model);
+      $board->save();
+      $session = $this->manager->prepareSession($board);
+      $turn = $this->imageGenerator->generate($session, $prompt, $model, NULL, NULL, [
+        'aspect_ratio' => '16:9',
+        'variations' => 1,
+        'skip_moderation' => (bool) $board->get('skip_moderation')->value,
+      ]);
+      if ($turn->get('status')->value !== 'completed' || $turn->get('image')->isEmpty()) {
+        $error = trim((string) $turn->get('error_message')->value) ?: $this->t('The provider did not return a completed image.');
+        throw new \RuntimeException((string) $error);
+      }
+      $media = $this->imageGenerator->publish(
+        $turn,
+        (string) $board->label() . ' thumbnail',
+        (string) $board->label(),
+      );
+      $board->set('default_thumbnail', $media->id())->save();
+      $form_state->set('generated_thumbnail_id', (int) $media->id());
+      $this->messenger()->addStatus($this->t('Default thumbnail generated in AI Image Studio and saved to this project.'));
+    }
+    catch (\Throwable $exception) {
+      $this->messenger()->addError($this->t('Default thumbnail generation failed: @error', ['@error' => $exception->getMessage()]));
+    }
+    $form_state->setRebuild();
+  }
+
+  /** Builds a preview for the selected image Media item. */
+  private function buildThumbnailPreview(object $media): array {
+    $source_field = (string) ($media->getSource()->getConfiguration()['source_field'] ?? '');
+    if ($source_field === '' || !$media->hasField($source_field)) {
+      return [
+        '#type' => 'item',
+        '#title' => $this->t('Selected thumbnail'),
+        '#plain_text' => $media->label(),
+      ];
+    }
+    $file = $media->get($source_field)->entity;
+    if (!$file instanceof FileInterface) {
+      return [
+        '#type' => 'item',
+        '#title' => $this->t('Selected thumbnail'),
+        '#plain_text' => $this->t('The selected Media item has no usable image file.'),
+      ];
+    }
+    return [
+      '#theme' => 'image',
+      '#uri' => $this->fileUrlGenerator->generateString($file->getFileUri()),
+      '#alt' => $media->label(),
+      '#attributes' => ['class' => ['ai-storyboard-thumbnail-preview']],
+    ];
+  }
+
   /**
    * Saves and deliberately replaces the generated breakdown. */
   public function rebuildShots(array &$form, FormStateInterface $form_state): void {
@@ -959,9 +1106,13 @@ final class StoryboardForm extends FormBase {
     if ($board->hasField('audio_media')) {
       $fields[] = 'audio_media';
     }
+    if ($board->hasField('default_thumbnail')) {
+      $fields[] = 'default_thumbnail';
+    }
     foreach ($fields as $field) {
       $value = ($field === 'youtube_reference_url' ? $form_state->getValue(['youtube_reference', $field]) : NULL)
         ?? ($field === 'audio_media' ? $form_state->getValue(['audio', $field]) : NULL)
+        ?? ($field === 'default_thumbnail' ? $form_state->getValue(['thumbnail', $field]) : NULL)
         ?? $form_state->getValue(['project', $field])
         ?? $form_state->getValue($field)
         ?? $project_input[$field]
@@ -969,6 +1120,13 @@ final class StoryboardForm extends FormBase {
         ?? NULL;
       if ($value !== NULL) {
         $board->set($field, $value);
+      }
+    }
+    if ($board->hasField('default_thumbnail_prompt')) {
+      $thumbnail_prompt = $form_state->getValue(['thumbnail', 'prompt'])
+        ?? $form_state->getValue('default_thumbnail_prompt');
+      if ($thumbnail_prompt !== NULL) {
+        $board->set('default_thumbnail_prompt', $thumbnail_prompt);
       }
     }
     $prompt_input = is_array($input['prompt_bibles'] ?? NULL) ? $input['prompt_bibles'] : [];

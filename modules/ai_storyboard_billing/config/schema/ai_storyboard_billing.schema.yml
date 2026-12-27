@@ -1,0 +1,10 @@
+ai_storyboard_billing.settings:
+  type: config_object
+  label: 'AI Storyboard Billing settings'
+  mapping:
+    allow_user_provider_keys:
+      type: boolean
+      label: 'Allow user-managed provider keys'
+    credential_encryption_key:
+      type: string
+      label: 'Credential encryption key'

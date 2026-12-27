@@ -21,6 +21,12 @@ final class ScriptWriter {
   /**
    * Returns available chat provider/model options. */
   public function getModelOptions(): array {
+    if (\Drupal::hasService('ai_storyboard_billing.credential_manager')) {
+      $credentials = \Drupal::service('ai_storyboard_billing.credential_manager');
+      if ($credentials->usesPersonalKeys()) {
+        return $credentials->getUserModelOptions('chat');
+      }
+    }
     return $this->providerManager->getSimpleProviderModelOptions('chat', TRUE);
   }
 
@@ -33,7 +39,7 @@ final class ScriptWriter {
     }
     $provider = $this->providerManager->createInstance($parts[0]);
     $model = $this->providerManager->getModelNameFromSimpleOption($modelOption);
-    if (!$provider->isUsable() || $model === '') {
+    if ((!$provider->isUsable() && !$this->usingPersonalProviderKeys()) || $model === '') {
       throw new \InvalidArgumentException('The selected chat provider/model is unavailable.');
     }
 
@@ -68,7 +74,7 @@ final class ScriptWriter {
     }
     $provider = $this->providerManager->createInstance($parts[0]);
     $model = $this->providerManager->getModelNameFromSimpleOption($modelOption);
-    if (!$provider->isUsable() || $model === '') {
+    if ((!$provider->isUsable() && !$this->usingPersonalProviderKeys()) || $model === '') {
       throw new \InvalidArgumentException('The selected chat provider/model is unavailable.');
     }
     $input = new ChatInput([new ChatMessage('user', implode("\n\n", array_filter([
@@ -83,6 +89,14 @@ final class ScriptWriter {
       $this->logger->error('Narration adaptation failed: @message', ['@message' => $e->getMessage()]);
       throw new \RuntimeException('The AI provider could not adapt the screenplay for narration. ' . $e->getMessage(), 0, $e);
     }
+  }
+
+  /**
+   * Returns whether the current request is using the user's provider keys.
+   */
+  private function usingPersonalProviderKeys(): bool {
+    return \Drupal::hasService('ai_storyboard_billing.credential_manager')
+      && \Drupal::service('ai_storyboard_billing.credential_manager')->usesPersonalKeys();
   }
 
 }

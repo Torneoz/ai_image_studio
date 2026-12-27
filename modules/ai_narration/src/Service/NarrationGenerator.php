@@ -34,6 +34,12 @@ final class NarrationGenerator {
    *   Options keyed as provider__model.
    */
   public function getModelOptions(): array {
+    if (\Drupal::hasService('ai_storyboard_billing.credential_manager')) {
+      $credentials = \Drupal::service('ai_storyboard_billing.credential_manager');
+      if ($credentials->usesPersonalKeys()) {
+        return $credentials->getUserModelOptions('text_to_speech');
+      }
+    }
     return $this->providerManager->getSimpleProviderModelOptions('text_to_speech', FALSE);
   }
 
@@ -167,7 +173,9 @@ final class NarrationGenerator {
       // their construction options. Configure the instance explicitly so
       // providers such as ElevenLabs receive the selected model and voice.
       $provider->setConfiguration($configuration);
-      if (!$provider->isUsable()) {
+      $personal_keys = \Drupal::hasService('ai_storyboard_billing.credential_manager')
+        && \Drupal::service('ai_storyboard_billing.credential_manager')->usesPersonalKeys();
+      if (!$provider->isUsable() && !$personal_keys) {
         throw new \RuntimeException('The selected text-to-speech provider is not available.');
       }
       $tags = ['ai_narration'];
