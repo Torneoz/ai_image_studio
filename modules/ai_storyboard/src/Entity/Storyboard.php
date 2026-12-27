@@ -128,6 +128,16 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
       ->setDisplayOptions('form', ['type' => 'entity_reference_autocomplete', 'weight' => 9])
       ->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_entity_view', 'weight' => 9])
       ->setDisplayConfigurable('view', TRUE);
+    $fields['default_thumbnail'] = BaseFieldDefinition::create('entity_reference')
+      ->setLabel(new TranslatableMarkup('Default thumbnail'))
+      ->setDescription(new TranslatableMarkup('The Media image used as this storyboard project’s default thumbnail.'))
+      ->setSetting('target_type', 'media')
+      ->setSetting('handler', 'default:media')
+      ->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_entity_view', 'weight' => 11])
+      ->setDisplayConfigurable('view', TRUE);
+    $fields['default_thumbnail_prompt'] = BaseFieldDefinition::create('string_long')
+      ->setLabel(new TranslatableMarkup('Default thumbnail prompt'))
+      ->setDescription(new TranslatableMarkup('The prompt used to generate this project’s default thumbnail.'));
     $fields['script_source_audio'] = BaseFieldDefinition::create('entity_reference')
       ->setLabel(new TranslatableMarkup('Script Source Audio'))
       ->setDescription(new TranslatableMarkup('Audio extracted from the project’s YouTube reference.'))

@@ -512,3 +512,21 @@ function ai_storyboard_update_10026(): string {
   );
   return 'Added the Shot Transitions project setting.';
 }
+
+/** Adds the default thumbnail Media reference and its generation prompt. */
+function ai_storyboard_update_10027(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
+  $fields = \Drupal\ai_storyboard\Entity\Storyboard::baseFieldDefinitions($type);
+  $updates = \Drupal::entityDefinitionUpdateManager();
+  foreach (['default_thumbnail', 'default_thumbnail_prompt'] as $name) {
+    if (!$updates->getFieldStorageDefinition($name, 'ai_storyboard')) {
+      $updates->installFieldStorageDefinition(
+        $name,
+        'ai_storyboard',
+        'ai_storyboard',
+        $fields[$name],
+      );
+    }
+  }
+  return 'Added the default thumbnail Media field and generation prompt to storyboard projects.';
+}
