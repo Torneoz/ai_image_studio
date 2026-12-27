@@ -319,7 +319,7 @@ final class StoryboardForm extends FormBase {
       '#value' => $this->t('Generate default thumbnail'),
       '#submit' => ['::generateDefaultThumbnail'],
       '#limit_validation_errors' => [['thumbnail']],
-      '#disabled' => !$ai_storyboard || !$ai_storyboard->access('update')->isAllowed() || !$image_options,
+      '#disabled' => !$ai_storyboard || !$ai_storyboard->access('update') || !$image_options,
       '#description' => !$ai_storyboard
         ? $this->t('Save the project before generating a thumbnail.')
         : $this->t('The thumbnail prompt and selected model are saved. Save other project edits first if they should affect the prompt defaults.'),
@@ -662,7 +662,7 @@ final class StoryboardForm extends FormBase {
   public function extractYoutubeTranscript(array &$form, FormStateInterface $form_state): void {
     $id = (int) $form_state->get('storyboard_id');
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
-    if (!$board || !$board->access('update')->isAllowed()) {
+    if (!$board || !$board->access('update')) {
       $this->messenger()->addError($this->t('You cannot update the script for this storyboard.'));
       return;
     }
@@ -964,7 +964,7 @@ final class StoryboardForm extends FormBase {
   public function generateDefaultThumbnail(array &$form, FormStateInterface $form_state): void {
     $id = (int) $form_state->get('storyboard_id');
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
-    if (!$board || !$board->access('update')->isAllowed()) {
+    if (!$board || !$board->access('update')) {
       $this->messenger()->addError($this->t('Save the project before generating its default thumbnail.'));
       $form_state->setRebuild();
       return;
