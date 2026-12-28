@@ -8,19 +8,22 @@ use Drupal\ai_narration\Service\NarrationGenerator;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\user\UserDataInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 final class NarrationVoicesForm extends FormBase {
-  public function __construct(private readonly NarrationGenerator $generator, private readonly FileUrlGeneratorInterface $urls) {}
-  public static function create(ContainerInterface $c): static { return new static($c->get('ai_narration.generator'), $c->get('file_url_generator')); }
+  public function __construct(private readonly NarrationGenerator $generator, private readonly FileUrlGeneratorInterface $urls, private readonly UserDataInterface $userData) {}
+  public static function create(ContainerInterface $c): static { return new static($c->get('ai_narration.generator'), $c->get('file_url_generator'), $c->get('user.data')); }
   public function getFormId(): string { return 'ai_narration_voices'; }
   public function buildForm(array $form, FormStateInterface $form_state): array {
+    $form['#cache']['contexts'][] = 'user';
     $form['text'] = ['#type' => 'textarea', '#title' => $this->t('Example text'), '#default_value' => $form_state->getValue('text') ?: 'This is a narration voice example.', '#required' => TRUE, '#rows' => 3];
     $form['actions']['generate'] = ['#type' => 'submit', '#value' => $this->t('Generate examples'), '#button_type' => 'primary'];
     $form['voices'] = ['#type' => 'table', '#attributes' => ['id' => 'ai-narration-voices-table'], '#header' => [$this->t('Provider / model'), $this->t('Voice name'), $this->t('Perceived voice'), $this->t('Estimated cost'), $this->t('Speech preview'), $this->t('Action')], '#empty' => $this->t('No authenticated provider voices are available.'), '#caption' => $this->t('Each preview speaks the voice name, provider/model, and cautious perceived-voice guess before the sample text. Guesses describe perceived sound and may be wrong.')];
     $characters = mb_strlen((string) ($form_state->getValue('text') ?: 'This is a narration voice example.'));
+    $saved_examples = $this->savedExamples();
     foreach ($this->voiceModels() as $model => $label) foreach ($this->generator()->getVoiceOptions($model) as $voice => $voice_label) {
-      $url = ($form_state->get('examples') ?? [])[$model . '::' . $voice] ?? NULL;
+      $url = ($form_state->get('examples') ?? [])[$model . '::' . $voice] ?? $saved_examples[$model . '::' . $voice] ?? NULL;
       $source_key = $model . '::' . $voice;
       $key = md5($source_key);
       $error = ($form_state->get('example_errors') ?? [])[$source_key] ?? NULL;
@@ -30,18 +33,20 @@ final class NarrationVoicesForm extends FormBase {
     return $form;
   }
   public function submitForm(array &$form, FormStateInterface $form_state): void {
-    $examples = [];
+    $examples = $this->savedExamples();
     foreach ($this->voiceModels() as $model => $label) foreach ($this->generator->getVoiceOptions($model) as $voice => $voice_label) {
       try { $file = $this->generator()->generate($this->previewText((string) $form_state->getValue('text'), $model, $label, $voice_label, $this->voicePresentationGuess($model, $voice)), $model, $voice); $examples[$model . '::' . $voice] = $this->urlGenerator()->generateAbsoluteString($file->getFileUri()); } catch (\Throwable $e) { $this->messenger()->addWarning($this->t('Could not generate @voice.', ['@voice' => $voice_label])); }
     }
+    $this->userData->set('ai_narration', $this->currentUser()->id(), 'voice_examples', $examples);
     $form_state->set('examples', $examples)->setRebuild();
   }
   public function generateExample(array &$form, FormStateInterface $form_state): void {
     $trigger = $form_state->getTriggeringElement();
     try {
       $file = $this->generator()->generate($this->previewText((string) $form_state->getValue('text'), $trigger['#model_option'], $trigger['#model_label'], $trigger['#voice_label'], $this->voicePresentationGuess($trigger['#model_option'], $trigger['#voice_option'])), $trigger['#model_option'], $trigger['#voice_option']);
-      $examples = $form_state->get('examples') ?? [];
+      $examples = $form_state->get('examples') ?? $this->savedExamples();
       $examples[$trigger['#model_option'] . '::' . $trigger['#voice_option']] = $this->urlGenerator()->generateAbsoluteString($file->getFileUri());
+      $this->userData->set('ai_narration', $this->currentUser()->id(), 'voice_examples', $examples);
       $errors = $form_state->get('example_errors') ?? [];
       unset($errors[$trigger['#model_option'] . '::' . $trigger['#voice_option']]);
       $form_state->set('example_errors', $errors);
@@ -108,4 +113,10 @@ final class NarrationVoicesForm extends FormBase {
   }
   private function generator(): NarrationGenerator { return \Drupal::service('ai_narration.generator'); }
   private function urlGenerator(): FileUrlGeneratorInterface { return \Drupal::service('file_url_generator'); }
+
+  /** Loads this user's previously generated speech-preview URLs. */
+  private function savedExamples(): array {
+    $examples = $this->userData->get('ai_narration', $this->currentUser()->id(), 'voice_examples');
+    return is_array($examples) ? $examples : [];
+  }
 }
