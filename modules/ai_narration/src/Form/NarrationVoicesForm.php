@@ -18,23 +18,41 @@ final class NarrationVoicesForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#cache']['contexts'][] = 'user';
     $form['text'] = ['#type' => 'textarea', '#title' => $this->t('Example text'), '#default_value' => $form_state->getValue('text') ?: 'This is a narration voice example.', '#required' => TRUE, '#rows' => 3];
+    $provider_options = $this->providerOptions();
+    $form['provider'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Provider'),
+      '#options' => $provider_options,
+      '#empty_option' => $this->t('All providers'),
+      '#default_value' => $form_state->getValue('provider') ?? '',
+      '#ajax' => [
+        'callback' => '::refreshProviderRows',
+        'wrapper' => 'ai-narration-voices-table',
+        'event' => 'change',
+      ],
+    ];
     $form['actions']['generate'] = ['#type' => 'submit', '#value' => $this->t('Generate examples'), '#button_type' => 'primary'];
     $form['voices'] = ['#type' => 'table', '#attributes' => ['id' => 'ai-narration-voices-table'], '#header' => [$this->t('Provider / model'), $this->t('Voice name'), $this->t('Perceived voice'), $this->t('Estimated cost'), $this->t('Speech preview'), $this->t('Action')], '#empty' => $this->t('No authenticated provider voices are available.'), '#caption' => $this->t('Each preview speaks the voice name, provider/model, and cautious perceived-voice guess before the sample text. Guesses describe perceived sound and may be wrong.')];
     $characters = mb_strlen((string) ($form_state->getValue('text') ?: 'This is a narration voice example.'));
     $saved_examples = $this->savedExamples();
-    foreach ($this->voiceModels() as $model => $label) foreach ($this->generator()->getVoiceOptions($model) as $voice => $voice_label) {
+    foreach ($this->filteredVoiceModels((string) ($form_state->getValue('provider') ?? '')) as $model => $label) foreach ($this->generator()->getVoiceOptions($model) as $voice => $voice_label) {
       $url = ($form_state->get('examples') ?? [])[$model . '::' . $voice] ?? $saved_examples[$model . '::' . $voice] ?? NULL;
       $source_key = $model . '::' . $voice;
       $key = md5($source_key);
       $error = ($form_state->get('example_errors') ?? [])[$source_key] ?? NULL;
       $example = $url ? ['#type' => 'html_tag', '#tag' => 'audio', '#attributes' => ['controls' => TRUE, 'src' => $url]] : ($error ? ['#plain_text' => $error] : ['#markup' => $this->t('Not generated')]);
-      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'perceived_voice' => ['#plain_text' => $this->voicePresentationGuess($model, $voice)], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text']], '#model_option' => $model, '#voice_option' => $voice, '#voice_label' => $voice_label, '#model_label' => $label, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
+      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'perceived_voice' => ['#plain_text' => $this->voicePresentationGuess($model, $voice)], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text'], ['provider']], '#model_option' => $model, '#voice_option' => $voice, '#voice_label' => $voice_label, '#model_label' => $label, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
     }
     return $form;
   }
+  /** Refreshes the voice rows after changing the provider filter. */
+  public function refreshProviderRows(array &$form, FormStateInterface $form_state): array {
+    return $form['voices'];
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $examples = $this->savedExamples();
-    foreach ($this->voiceModels() as $model => $label) foreach ($this->generator->getVoiceOptions($model) as $voice => $voice_label) {
+    foreach ($this->filteredVoiceModels((string) ($form_state->getValue('provider') ?? '')) as $model => $label) foreach ($this->generator->getVoiceOptions($model) as $voice => $voice_label) {
       try { $file = $this->generator()->generate($this->previewText((string) $form_state->getValue('text'), $model, $label, $voice_label, $this->voicePresentationGuess($model, $voice)), $model, $voice); $examples[$model . '::' . $voice] = $this->urlGenerator()->generateAbsoluteString($file->getFileUri()); } catch (\Throwable $e) { $this->messenger()->addWarning($this->t('Could not generate @voice.', ['@voice' => $voice_label])); }
     }
     $this->userData->set('ai_narration', $this->currentUser()->id(), 'voice_examples', $examples);
@@ -110,6 +128,26 @@ final class NarrationVoicesForm extends FormBase {
     }
     $ids = array_values($preferred);
     return array_intersect_key($models, array_flip($ids));
+  }
+
+  /** Returns model rows restricted to the selected provider, if any. */
+  private function filteredVoiceModels(string $provider): array {
+    $models = $this->voiceModels();
+    if ($provider === '') {
+      return $models;
+    }
+    return array_filter($models, static fn(string $id): bool => explode('__', $id, 2)[0] === $provider, ARRAY_FILTER_USE_KEY);
+  }
+
+  /** Builds the provider selector options from available preview models. */
+  private function providerOptions(): array {
+    $options = [];
+    foreach ($this->voiceModels() as $id => $label) {
+      $provider = explode('__', $id, 2)[0];
+      $provider_label = explode(' - ', $label, 2)[0] ?: ucfirst($provider);
+      $options[$provider] = $provider_label;
+    }
+    return $options;
   }
   private function generator(): NarrationGenerator { return \Drupal::service('ai_narration.generator'); }
   private function urlGenerator(): FileUrlGeneratorInterface { return \Drupal::service('file_url_generator'); }
