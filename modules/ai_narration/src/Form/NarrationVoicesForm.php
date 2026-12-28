@@ -25,7 +25,7 @@ final class NarrationVoicesForm extends FormBase {
       $key = md5($source_key);
       $error = ($form_state->get('example_errors') ?? [])[$source_key] ?? NULL;
       $example = $url ? ['#type' => 'html_tag', '#tag' => 'audio', '#attributes' => ['controls' => TRUE, 'src' => $url]] : ($error ? ['#plain_text' => $error] : ['#markup' => $this->t('Not generated')]);
-      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#value' => $this->t('Generate'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text']], '#model_option' => $model, '#voice_option' => $voice, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating example…')]]]];
+      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text']], '#model_option' => $model, '#voice_option' => $voice, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
     }
     return $form;
   }
@@ -42,6 +42,9 @@ final class NarrationVoicesForm extends FormBase {
       $file = $this->generator()->generate((string) $form_state->getValue('text'), $trigger['#model_option'], $trigger['#voice_option']);
       $examples = $form_state->get('examples') ?? [];
       $examples[$trigger['#model_option'] . '::' . $trigger['#voice_option']] = $this->urlGenerator()->generateAbsoluteString($file->getFileUri());
+      $errors = $form_state->get('example_errors') ?? [];
+      unset($errors[$trigger['#model_option'] . '::' . $trigger['#voice_option']]);
+      $form_state->set('example_errors', $errors);
       $form_state->set('examples', $examples)->setRebuild();
     }
     catch (\Throwable $e) {
