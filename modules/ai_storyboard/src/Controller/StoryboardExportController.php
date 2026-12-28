@@ -304,33 +304,90 @@ final class StoryboardExportController extends ControllerBase {
       }
 
       $context['message'] = t('Combining video, audio and subtitles');
-      $list = '';
-      for ($n = 0; $n < $state['parts']; $n++) {
-        $list .= "file $n.mkv\n";
-      }
-      if (file_put_contents("$dir/list.txt", $list) === FALSE) {
-        throw new \RuntimeException('Cannot write clip list.');
-      }
-      array_push($cmd, '-f', 'concat', '-i', 'list.txt');
-      $mix = $state['music'] !== NULL;
-      if ($mix) {
-        array_push($cmd, '-i', $state['music']);
-      }
-      $subtitles = is_file("$dir/subs.srt");
-      if ($subtitles) {
-        array_push($cmd, '-f', 'srt', '-i', 'subs.srt');
-      }
       $hasTransitions = $state['transition'] !== 'none' && count($state['frames']) > 1;
+      $mix = $state['music'] !== NULL;
+      $subtitles = is_file("$dir/subs.srt");
       if ($hasTransitions) {
-        [$graph, $videoLabel, $audioLabel] = self::transitionGraph($state['frames'], $state['transition'], (float) $state['transition_duration']);
-        if ($mix) {
-          $graph .= sprintf(';[%s][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[amixed]', $audioLabel);
-          $audioLabel = 'amixed';
+        // Remux each shot's short render chunks once. Each fade pass then
+        // processes only two shot streams, keeping raw-frame buffers bounded.
+        if (empty($state['transition_clips_ready'])) {
+          $partIndex = 0;
+          foreach ($state['frames'] as $frameIndex => $frame) {
+            $shotParts = (int) ceil((float) $frame['duration'] / 8);
+            $shotList = '';
+            for ($shotPart = 0; $shotPart < $shotParts; $shotPart++) {
+              $shotList .= "file $partIndex.mkv\n";
+              $partIndex++;
+            }
+            $shotListPath = "$dir/shot-$frameIndex.txt";
+            if (file_put_contents($shotListPath, $shotList) === FALSE) {
+              throw new \RuntimeException('Cannot write shot clip list.');
+            }
+            $shotCommand = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-threads', '1', '-f', 'concat', '-safe', '0', '-i', "shot-$frameIndex.txt", '-c', 'copy', "shot-$frameIndex.mkv"];
+            self::encode($shotCommand, $dir, 120.0);
+            unlink($shotListPath);
+          }
+          $state['transition_clips_ready'] = TRUE;
+          $state['transition_merge_index'] = 1;
+          $state['transition_merged_duration'] = (float) $state['frames'][0]['duration'];
         }
-        array_push($cmd, '-filter_complex', $graph, '-map', '[' . $videoLabel . ']', '-map', '[' . $audioLabel . ']',
-          '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1');
+
+        $mergeIndex = (int) $state['transition_merge_index'];
+        if ($mergeIndex < count($state['frames'])) {
+          $left = $mergeIndex === 1 ? 'shot-0.mkv' : 'merged-' . ($mergeIndex - 1) . '.mkv';
+          $right = 'shot-' . $mergeIndex . '.mkv';
+          $leftDuration = (float) $state['transition_merged_duration'];
+          $transitionDuration = (float) $state['transition_duration'];
+          $offset = max(0.0, $leftDuration - $transitionDuration);
+          $outputDuration = $leftDuration + (float) $state['frames'][$mergeIndex]['duration'] - $transitionDuration;
+          $graph = sprintf(
+            '[0:v]setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v0];[1:v]setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v1];[v0][v1]xfade=transition=%s:duration=%.6F:offset=%.6F[vout];[0:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a0];[1:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a1];[a0][a1]acrossfade=d=%.6F:c1=tri:c2=tri[aout]',
+            (string) $state['transition'], $transitionDuration, $offset, $transitionDuration,
+          );
+          $mergeCommand = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1',
+            '-i', $left, '-i', $right, '-filter_complex', $graph, '-map', '[vout]', '-map', '[aout]', '-t', (string) $outputDuration,
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', 'merged-' . $mergeIndex . '.mkv'];
+          self::encode($mergeCommand, $dir, max(1800.0, ($outputDuration * 10) + 300));
+          $state['transition_merged_duration'] = $outputDuration;
+          $state['transition_merge_index']++;
+          $context['finished'] = min(0.99, 0.97 + (0.02 * $state['transition_merge_index'] / count($state['frames'])));
+          $context['message'] = t('Applying fade @i of @count', ['@i' => $mergeIndex, '@count' => count($state['frames']) - 1]);
+          return;
+        }
+
+        $cmd = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-threads', '1', '-i', 'merged-' . (count($state['frames']) - 1) . '.mkv'];
+        if ($mix) {
+          array_push($cmd, '-i', $state['music']);
+        }
+        if ($subtitles) {
+          array_push($cmd, '-f', 'srt', '-i', 'subs.srt');
+        }
+        if ($mix) {
+          array_push($cmd, '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '0:v', '-map', '[a]', '-c:v', 'copy');
+        }
+        else {
+          array_push($cmd, '-map', '0:v', '-map', '0:a', '-c:v', 'copy');
+        }
+        if ($subtitles) {
+          $subtitleInput = $mix ? '2:0' : '1:0';
+          array_push($cmd, '-map', $subtitleInput, '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
+        }
       }
       else {
+        $list = '';
+        for ($n = 0; $n < $state['parts']; $n++) {
+          $list .= "file $n.mkv\n";
+        }
+        if (file_put_contents("$dir/list.txt", $list) === FALSE) {
+          throw new \RuntimeException('Cannot write clip list.');
+        }
+        array_push($cmd, '-f', 'concat', '-i', 'list.txt');
+        if ($mix) {
+          array_push($cmd, '-i', $state['music']);
+        }
+        if ($subtitles) {
+          array_push($cmd, '-f', 'srt', '-i', 'subs.srt');
+        }
         array_push($cmd, '-map', '0:v', '-c:v', 'copy');
         if ($mix) {
           array_push($cmd, '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '[a]');
@@ -338,15 +395,13 @@ final class StoryboardExportController extends ControllerBase {
         else {
           array_push($cmd, '-map', '0:a');
         }
-      }
-      if ($subtitles) {
-        $subtitleInput = $mix ? '2:0' : '1:0';
-        array_push($cmd, '-map', $subtitleInput, '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
+        if ($subtitles) {
+          $subtitleInput = $mix ? '2:0' : '1:0';
+          array_push($cmd, '-map', $subtitleInput, '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
+        }
       }
       array_push($cmd, '-t', (string) $state['duration'], '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
-      // The final pass may re-encode every frame when shot transitions are
-      // enabled. Give long projects enough time to finish instead of applying
-      // the short per-shot timeout to the complete video.
+      // Allow the final mux and fast-start relocation to finish on long videos.
       $final_encode_timeout = max(1800.0, ((float) $state['duration'] * 10) + 300);
       self::encode($cmd, $dir, $final_encode_timeout);
       if ($subtitles) {
@@ -420,45 +475,6 @@ final class StoryboardExportController extends ControllerBase {
       }
     }
     throw new \RuntimeException('The rendered MP4 subtitle track could not be located for alignment.');
-  }
-
-  /** Builds synchronized video and audio xfade chains over the joined shots. */
-  private static function transitionGraph(array $frames, string $transition, float $duration): array {
-    $count = count($frames);
-    if ($count < 2 || $duration <= 0) {
-      return ['[0:v]null[vout];[0:a]anull[aout]', 'vout', 'aout'];
-    }
-    $videoSources = [];
-    $audioSources = [];
-    for ($index = 0; $index < $count; $index++) {
-      $videoSources[] = '[vsrc' . $index . ']';
-      $audioSources[] = '[asrc' . $index . ']';
-    }
-    $graph = ['[0:v]split=' . $count . implode('', $videoSources), '[0:a]asplit=' . $count . implode('', $audioSources)];
-    $sourceOffset = 0.0;
-    foreach ($frames as $index => $frame) {
-      $length = (float) $frame['duration'];
-      $start = sprintf('%.6F', $sourceOffset);
-      $lengthValue = sprintf('%.6F', $length);
-      $graph[] = sprintf('[vsrc%d]trim=start=%s:duration=%s,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v%d]', $index, $start, $lengthValue, $index);
-      $graph[] = sprintf('[asrc%d]atrim=start=%s:duration=%s,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a%d]', $index, $start, $lengthValue, $index);
-      $sourceOffset += $length;
-    }
-    $video = 'v0';
-    $audio = 'a0';
-    $accumulated = (float) $frames[0]['duration'];
-    for ($index = 1; $index < $count; $index++) {
-      $nextVideo = 'vx' . $index;
-      $nextAudio = 'ax' . $index;
-      $xfadeOffset = sprintf('%.6F', $accumulated - $duration);
-      $transitionLength = sprintf('%.6F', $duration);
-      $graph[] = sprintf('[%s][v%d]xfade=transition=%s:duration=%s:offset=%s[%s]', $video, $index, $transition, $transitionLength, $xfadeOffset, $nextVideo);
-      $graph[] = sprintf('[%s][a%d]acrossfade=d=%s:c1=tri:c2=tri[%s]', $audio, $index, $transitionLength, $nextAudio);
-      $accumulated += (float) $frames[$index]['duration'] - $duration;
-      $video = $nextVideo;
-      $audio = $nextAudio;
-    }
-    return [implode(';', $graph), $video, $audio];
   }
 
   private static function encode(array $cmd, string $dir, ?float $timeout = 120.0): void {
