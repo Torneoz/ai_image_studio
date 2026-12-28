@@ -17,7 +17,7 @@ final class NarrationVoicesForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['text'] = ['#type' => 'textarea', '#title' => $this->t('Example text'), '#default_value' => $form_state->getValue('text') ?: 'This is a narration voice example.', '#required' => TRUE, '#rows' => 3];
     $form['actions']['generate'] = ['#type' => 'submit', '#value' => $this->t('Generate examples'), '#button_type' => 'primary'];
-    $form['voices'] = ['#type' => 'table', '#attributes' => ['id' => 'ai-narration-voices-table'], '#header' => [$this->t('Provider / model'), $this->t('Voice'), $this->t('Estimated cost'), $this->t('Example'), $this->t('Action')], '#empty' => $this->t('No authenticated provider voices are available.')];
+    $form['voices'] = ['#type' => 'table', '#attributes' => ['id' => 'ai-narration-voices-table'], '#header' => [$this->t('Provider / model'), $this->t('Voice name'), $this->t('Perceived voice'), $this->t('Estimated cost'), $this->t('Speech preview'), $this->t('Action')], '#empty' => $this->t('No authenticated provider voices are available.'), '#caption' => $this->t('Each preview speaks the voice name, provider/model, and cautious perceived-voice guess before the sample text. Guesses describe perceived sound and may be wrong.')];
     $characters = mb_strlen((string) ($form_state->getValue('text') ?: 'This is a narration voice example.'));
     foreach ($this->voiceModels() as $model => $label) foreach ($this->generator()->getVoiceOptions($model) as $voice => $voice_label) {
       $url = ($form_state->get('examples') ?? [])[$model . '::' . $voice] ?? NULL;
@@ -25,21 +25,21 @@ final class NarrationVoicesForm extends FormBase {
       $key = md5($source_key);
       $error = ($form_state->get('example_errors') ?? [])[$source_key] ?? NULL;
       $example = $url ? ['#type' => 'html_tag', '#tag' => 'audio', '#attributes' => ['controls' => TRUE, 'src' => $url]] : ($error ? ['#plain_text' => $error] : ['#markup' => $this->t('Not generated')]);
-      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text']], '#model_option' => $model, '#voice_option' => $voice, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
+      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'perceived_voice' => ['#plain_text' => $this->voicePresentationGuess($model, $voice)], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text']], '#model_option' => $model, '#voice_option' => $voice, '#voice_label' => $voice_label, '#model_label' => $label, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
     }
     return $form;
   }
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $examples = [];
     foreach ($this->voiceModels() as $model => $label) foreach ($this->generator->getVoiceOptions($model) as $voice => $voice_label) {
-      try { $file = $this->generator()->generate((string) $form_state->getValue('text'), $model, $voice); $examples[$model . '::' . $voice] = $this->urlGenerator()->generateAbsoluteString($file->getFileUri()); } catch (\Throwable $e) { $this->messenger()->addWarning($this->t('Could not generate @voice.', ['@voice' => $voice_label])); }
+      try { $file = $this->generator()->generate($this->previewText((string) $form_state->getValue('text'), $model, $label, $voice_label, $this->voicePresentationGuess($model, $voice)), $model, $voice); $examples[$model . '::' . $voice] = $this->urlGenerator()->generateAbsoluteString($file->getFileUri()); } catch (\Throwable $e) { $this->messenger()->addWarning($this->t('Could not generate @voice.', ['@voice' => $voice_label])); }
     }
     $form_state->set('examples', $examples)->setRebuild();
   }
   public function generateExample(array &$form, FormStateInterface $form_state): void {
     $trigger = $form_state->getTriggeringElement();
     try {
-      $file = $this->generator()->generate((string) $form_state->getValue('text'), $trigger['#model_option'], $trigger['#voice_option']);
+      $file = $this->generator()->generate($this->previewText((string) $form_state->getValue('text'), $trigger['#model_option'], $trigger['#model_label'], $trigger['#voice_label'], $this->voicePresentationGuess($trigger['#model_option'], $trigger['#voice_option'])), $trigger['#model_option'], $trigger['#voice_option']);
       $examples = $form_state->get('examples') ?? [];
       $examples[$trigger['#model_option'] . '::' . $trigger['#voice_option']] = $this->urlGenerator()->generateAbsoluteString($file->getFileUri());
       $errors = $form_state->get('example_errors') ?? [];
@@ -58,6 +58,40 @@ final class NarrationVoicesForm extends FormBase {
     if (!str_starts_with($model, 'openai__')) return (string) $this->t('Unavailable');
     $rate = str_contains($model, 'tts-1-hd') ? 0.00003 : 0.000015;
     return '$' . number_format($characters * $rate, 4) . ' / ' . number_format($characters) . ' chars';
+  }
+
+  /** Adds audible voice and provider context before the supplied sample. */
+  private function previewText(string $text, string $model_option, string $model, string $voice, string $presentation): string {
+    $intro = sprintf('Voice name: %s. Provider and model: %s. Perceived voice: %s. Sample text follows. ', $voice, $model, $presentation);
+    $limit = $this->generator()->getInputCharacterLimit($model_option);
+    $sample = trim($text);
+    if ($limit !== NULL) {
+      $sample = mb_substr($sample, 0, max(0, $limit - mb_strlen($intro)));
+    }
+    return $intro . $sample;
+  }
+
+  /** Provides a cautious perceived voice-presentation guess for known voices. */
+  private function voicePresentationGuess(string $model, string $voice): string {
+    $provider = explode('__', $model, 2)[0] ?? '';
+    $voice_id = strtolower(trim(explode('::', $voice, 2)[0]));
+    $feminine = [
+      'openai' => ['ballad', 'coral', 'nova', 'sage', 'shimmer'],
+      'gemini' => ['aoede', 'kore', 'leda', 'zephyr'],
+      'grok' => ['ara', 'eve'],
+    ];
+    $masculine = [
+      'openai' => ['ash', 'echo', 'fable', 'onyx'],
+      'gemini' => ['charon', 'fenrir', 'orus', 'puck'],
+      'grok' => ['leo', 'rex', 'sal'],
+    ];
+    if (in_array($voice_id, $feminine[$provider] ?? [], TRUE)) {
+      return (string) $this->t('Likely feminine-sounding');
+    }
+    if (in_array($voice_id, $masculine[$provider] ?? [], TRUE)) {
+      return (string) $this->t('Likely masculine-sounding');
+    }
+    return (string) $this->t('Unknown or androgynous; voice names are not reliable evidence');
   }
   /** Returns the preferred current model for each provider; Grok models are voices. */
   private function voiceModels(): array {
