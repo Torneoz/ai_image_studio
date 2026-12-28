@@ -178,6 +178,10 @@ final class StoryboardExportController extends ControllerBase {
   }
 
   public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeSubtitles, array &$context): void {
+    // A batch request may spend longer in FFmpeg than PHP's configured web
+    // request limit. Each render step is bounded by its FFmpeg timeout, so do
+    // not let the PHP execution limit kill the process first.
+    @set_time_limit(0);
     $dir = self::directory($token);
     try {
       $controller = self::create(\Drupal::getContainer());
@@ -343,7 +347,7 @@ final class StoryboardExportController extends ControllerBase {
       // The final pass may re-encode every frame when shot transitions are
       // enabled. Give long projects enough time to finish instead of applying
       // the short per-shot timeout to the complete video.
-      $final_encode_timeout = max(120.0, ((float) $state['duration'] * 4) + 60);
+      $final_encode_timeout = max(1800.0, ((float) $state['duration'] * 10) + 300);
       self::encode($cmd, $dir, $final_encode_timeout);
       if ($subtitles) {
         self::centerMovTextSubtitleTrack("$dir/result.mp4", $state['dimensions'][0], $state['dimensions'][1]);
