@@ -78,9 +78,10 @@ final class ScriptWriterForm extends FormBase {
         '#submit' => ['::saveToProject'],
         '#name' => 'save_script_to_project',
       ];
-      if ($form_state->get('narration_result')) {
+      $narration_result = (string) ($form_state->getValue(['result', 'narration', 'text']) ?? $form_state->get('narration_result') ?? '');
+      if ($narration_result !== '') {
         $form['result']['narration'] = ['#type' => 'details', '#title' => $this->t('Narration text'), '#open' => TRUE];
-        $form['result']['narration']['text'] = ['#type' => 'textarea', '#title' => $this->t('Review and edit narration text'), '#rows' => 14, '#default_value' => $form_state->get('narration_result'), '#description' => $this->t('This version is adapted for spoken narration. Review it before opening AI Narration.')];
+        $form['result']['narration']['text'] = ['#type' => 'textarea', '#title' => $this->t('Review and edit narration text'), '#rows' => 14, '#default_value' => $narration_result, '#description' => $this->t('This version is adapted for spoken narration. Review it before opening AI Narration.')];
         $form['result']['narration']['actions']['send'] = ['#type' => 'submit', '#value' => $this->t('Open in AI Narration'), '#submit' => ['::sendToNarration'], '#name' => 'send_to_ai_narration'];
       }
       $form['result']['narration_instruction'] = ['#type' => 'textarea', '#title' => $this->t('Narration adaptation direction'), '#rows' => 2, '#default_value' => $form_state->getValue(['result', 'narration_instruction'], ''), '#description' => $this->t('Optional tone or style, such as warm documentary or suspenseful third-person narration.')];
@@ -246,6 +247,7 @@ final class ScriptWriterForm extends FormBase {
       }
       $form_state->set('result', $script);
       $form_state->set('narration_result', $text);
+      $form_state->setValue(['result', 'narration', 'text'], $text);
     }
     catch (\Throwable $e) {
       $form_state->set('result', $script);
