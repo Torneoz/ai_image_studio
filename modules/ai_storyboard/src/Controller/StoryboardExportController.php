@@ -490,12 +490,15 @@ final class StoryboardExportController extends ControllerBase {
           // The sample entry's size, type, reserved and data-reference fields
           // occupy the first 16 bytes. The text-specific fields follow them,
           // with justification at offsets 20 and 21 and the default text box
-          // at offset 26.
+          // at offset 26. The default style's font size follows at offset 41.
           // Keep vertical placement at the bottom while centering each line
-          // across a text region that spans the complete video frame.
+          // across a text region that spans the complete video frame. Use a
+          // smaller default size so long narration lines remain legible and
+          // fit comfortably inside that centered region.
           $contents[$entry_offset + 20] = "\x01";
           $contents[$entry_offset + 21] = "\xFF";
           $contents = substr_replace($contents, pack('nnnn', 0, 0, min(32767, $height), min(32767, $width)), $entry_offset + 26, 8);
+          $contents[$entry_offset + 41] = "\x0A";
           if (file_put_contents($path, $contents, LOCK_EX) === FALSE) {
             throw new \RuntimeException('Cannot save centered subtitle alignment in the rendered MP4.');
           }
