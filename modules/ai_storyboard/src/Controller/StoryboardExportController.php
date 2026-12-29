@@ -160,9 +160,13 @@ final class StoryboardExportController extends ControllerBase {
       $durationMode = 'visual';
       \Drupal::messenger()->addWarning($this->t('No storyboard audio is attached. The MP4 will use visual shot durations.'));
     }
+    $transition = (string) \Drupal::request()->query->get('transition', $ai_storyboard->get('shot_transition')->value ?: 'none');
+    if (!array_key_exists($transition, \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS)) {
+      $transition = 'none';
+    }
     batch_set([
       'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
-      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE]]],
+      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE, $transition]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
     // The export itself uses only saved shot media and FFmpeg. Mark the
@@ -177,7 +181,7 @@ final class StoryboardExportController extends ControllerBase {
     return rtrim(\Drupal::service('file_system')->getTempDirectory(), '/') . '/ai-storyboard-render-' . $token;
   }
 
-  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeSubtitles, array &$context): void {
+  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeSubtitles, string $transition, array &$context): void {
     // A batch request may spend longer in FFmpeg than PHP's configured web
     // request limit. Each render step is bounded by its FFmpeg timeout, so do
     // not let the PHP execution limit kill the process first.
@@ -215,7 +219,6 @@ final class StoryboardExportController extends ControllerBase {
         if (!$frames) {
           throw new \RuntimeException('Generate a storyboard keyframe or video first.');
         }
-        $transition = (string) ($board->get('shot_transition')->value ?: 'none');
         if (!array_key_exists($transition, \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS)) {
           $transition = 'none';
         }
@@ -308,8 +311,10 @@ final class StoryboardExportController extends ControllerBase {
       $mix = $state['music'] !== NULL;
       $subtitles = is_file("$dir/subs.srt");
       if ($hasTransitions) {
-        // Remux each shot's short render chunks once. Each fade pass then
-        // processes only two shot streams, keeping raw-frame buffers bounded.
+        // Remux each shot's short render chunks once. Then build one bounded
+        // body clip and, except for the final shot, one short transition clip
+        // per batch step. This avoids both the full-timeline filter graph and
+        // repeatedly re-encoding an ever-growing merged video.
         if (empty($state['transition_clips_ready'])) {
           $partIndex = 0;
           foreach ($state['frames'] as $frameIndex => $frame) {
@@ -328,34 +333,55 @@ final class StoryboardExportController extends ControllerBase {
             unlink($shotListPath);
           }
           $state['transition_clips_ready'] = TRUE;
-          $state['transition_merge_index'] = 1;
-          $state['transition_merged_duration'] = (float) $state['frames'][0]['duration'];
+          $state['transition_piece_index'] = 0;
         }
 
-        $mergeIndex = (int) $state['transition_merge_index'];
-        if ($mergeIndex < count($state['frames'])) {
-          $left = $mergeIndex === 1 ? 'shot-0.mkv' : 'merged-' . ($mergeIndex - 1) . '.mkv';
-          $right = 'shot-' . $mergeIndex . '.mkv';
-          $leftDuration = (float) $state['transition_merged_duration'];
+        $pieceIndex = (int) $state['transition_piece_index'];
+        $frameCount = count($state['frames']);
+        if ($pieceIndex < $frameCount) {
+          $frameDuration = (float) $state['frames'][$pieceIndex]['duration'];
           $transitionDuration = (float) $state['transition_duration'];
-          $offset = max(0.0, $leftDuration - $transitionDuration);
-          $outputDuration = $leftDuration + (float) $state['frames'][$mergeIndex]['duration'] - $transitionDuration;
-          $graph = sprintf(
-            '[0:v]setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v0];[1:v]setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v1];[v0][v1]xfade=transition=%s:duration=%.6F:offset=%.6F[vout];[0:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a0];[1:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a1];[a0][a1]acrossfade=d=%.6F:c1=tri:c2=tri[aout]',
-            (string) $state['transition'], $transitionDuration, $offset, $transitionDuration,
-          );
-          $mergeCommand = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1',
-            '-i', $left, '-i', $right, '-filter_complex', $graph, '-map', '[vout]', '-map', '[aout]', '-t', (string) $outputDuration,
-            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', 'merged-' . $mergeIndex . '.mkv'];
-          self::encode($mergeCommand, $dir, max(1800.0, ($outputDuration * 10) + 300));
-          $state['transition_merged_duration'] = $outputDuration;
-          $state['transition_merge_index']++;
-          $context['finished'] = min(0.99, 0.97 + (0.02 * $state['transition_merge_index'] / count($state['frames'])));
-          $context['message'] = t('Applying fade @i of @count', ['@i' => $mergeIndex, '@count' => count($state['frames']) - 1]);
+          $start = $pieceIndex > 0 ? $transitionDuration : 0.0;
+          $endTrim = $pieceIndex < $frameCount - 1 ? $transitionDuration : 0.0;
+          $bodyDuration = max(0.04, $frameDuration - $start - $endTrim);
+          $bodyCommand = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-threads', '1', '-ss', (string) $start,
+            '-i', 'shot-' . $pieceIndex . '.mkv', '-t', (string) $bodyDuration,
+            '-vf', 'fps=25,format=yuv420p,setsar=1', '-af', 'aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo',
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', 'body-' . $pieceIndex . '.mkv'];
+          self::encode($bodyCommand, $dir, max(120.0, ($bodyDuration * 4) + 60));
+
+          if ($pieceIndex < $frameCount - 1) {
+            $leftDuration = (float) $state['frames'][$pieceIndex]['duration'];
+            $leftStart = max(0.0, $leftDuration - $transitionDuration);
+            $graph = sprintf(
+              '[0:v]trim=start=%.6F:duration=%.6F,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v0];[1:v]trim=start=0:duration=%.6F,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v1];[v0][v1]xfade=transition=%s:duration=%.6F:offset=0[vout];[0:a]atrim=start=%.6F:duration=%.6F,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a0];[1:a]atrim=start=0:duration=%.6F,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a1];[a0][a1]acrossfade=d=%.6F:c1=tri:c2=tri[aout]',
+              $leftStart, $transitionDuration, $transitionDuration, (string) $state['transition'], $transitionDuration,
+              $leftStart, $transitionDuration, $transitionDuration, $transitionDuration,
+            );
+            $transitionCommand = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1',
+              '-i', 'shot-' . $pieceIndex . '.mkv', '-i', 'shot-' . ($pieceIndex + 1) . '.mkv', '-filter_complex', $graph,
+              '-map', '[vout]', '-map', '[aout]', '-t', (string) $transitionDuration,
+              '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', 'transition-' . $pieceIndex . '.mkv'];
+            self::encode($transitionCommand, $dir, 120.0);
+          }
+
+          $state['transition_piece_index']++;
+          $context['finished'] = min(0.985, 0.965 + (0.02 * $state['transition_piece_index'] / $frameCount));
+          $context['message'] = t('Preparing shot @i of @count', ['@i' => $pieceIndex + 1, '@count' => $frameCount]);
           return;
         }
 
-        $cmd = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-threads', '1', '-i', 'merged-' . (count($state['frames']) - 1) . '.mkv'];
+        $pieces = '';
+        for ($pieceIndex = 0; $pieceIndex < $frameCount; $pieceIndex++) {
+          $pieces .= "file body-$pieceIndex.mkv\n";
+          if ($pieceIndex < $frameCount - 1) {
+            $pieces .= "file transition-$pieceIndex.mkv\n";
+          }
+        }
+        if (file_put_contents("$dir/pieces.txt", $pieces) === FALSE) {
+          throw new \RuntimeException('Cannot write transition clip list.');
+        }
+        $cmd = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-threads', '1', '-f', 'concat', '-safe', '0', '-i', 'pieces.txt'];
         if ($mix) {
           array_push($cmd, '-i', $state['music']);
         }
@@ -400,6 +426,8 @@ final class StoryboardExportController extends ControllerBase {
           array_push($cmd, '-map', $subtitleInput, '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
         }
       }
+      $context['finished'] = 0.99;
+      $context['message'] = t('Finalizing MP4');
       array_push($cmd, '-t', (string) $state['duration'], '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
       // Allow the final mux and fast-start relocation to finish on long videos.
       $final_encode_timeout = max(1800.0, ((float) $state['duration'] * 10) + 300);

@@ -54,6 +54,13 @@ final class StoryboardVideoExportForm extends FormBase {
     elseif ($audio_duration === NULL) {
       $form['settings']['duration']['#options'] = ['visual' => $shot_label];
     }
+    $form['settings']['shot_transition'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Shot transitions'),
+      '#options' => \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS,
+      '#default_value' => $ai_storyboard->get('shot_transition')->value ?: 'none',
+      '#description' => $this->t('Applied between shots in this MP4 render. Transitions last one second and are shortened automatically for shorter shots. Hard cut preserves direct cuts.'),
+    ];
     $form['settings']['include_audio'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Mix in the selected Audio media'),
@@ -151,10 +158,14 @@ final class StoryboardVideoExportForm extends FormBase {
     $duration = (string) $form_state->getValue(['settings', 'duration']);
     $include_audio = (bool) $form_state->getValue(['settings', 'include_audio']);
     $include_subtitles = (bool) $form_state->getValue(['settings', 'include_subtitles']);
+    $transition = (string) $form_state->getValue(['settings', 'shot_transition']);
+    if (!array_key_exists($transition, \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS)) {
+      $transition = 'none';
+    }
     $token = bin2hex(random_bytes(16));
     batch_set([
       'title' => $this->t('Rendering storyboard MP4'),
-      'operations' => [[StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_subtitles]]],
+      'operations' => [[StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_subtitles, $transition]]],
       'finished' => [StoryboardExportController::class, 'renderFinished'],
     ]);
     $redirect = Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $id]);
