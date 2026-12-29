@@ -459,13 +459,13 @@ final class StoryboardExportController extends ControllerBase {
           break;
         }
         if (substr($contents, $entry_offset + 4, 4) === 'tx3g') {
-          // The sample entry's text box follows the display flags, alignment,
-          // and background color. Explicit full-frame bounds keep alignment
-          // centered relative to the complete picture in players that honor
-          // tx3g text regions.
-          $contents[$entry_offset + 20] = "\x01";
-          $contents[$entry_offset + 21] = "\xFF";
-          $contents = substr_replace($contents, pack('nnnn', 0, 0, min(32767, $height), min(32767, $width)), $entry_offset + 26, 8);
+          // tx3g stores horizontal and vertical justification at offsets 14
+          // and 15, followed by the default text BoxRecord at offset 20.
+          // Keep vertical placement at the bottom while centering each line
+          // across a text region that spans the complete video frame.
+          $contents[$entry_offset + 14] = "\x00";
+          $contents[$entry_offset + 15] = "\xFF";
+          $contents = substr_replace($contents, pack('nnnn', 0, 0, min(32767, $height), min(32767, $width)), $entry_offset + 20, 8);
           if (file_put_contents($path, $contents, LOCK_EX) === FALSE) {
             throw new \RuntimeException('Cannot save centered subtitle alignment in the rendered MP4.');
           }
