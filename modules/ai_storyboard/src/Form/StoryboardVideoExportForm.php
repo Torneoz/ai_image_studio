@@ -34,26 +34,41 @@ final class StoryboardVideoExportForm extends FormBase {
       '#title' => $this->t('MP4 export settings'),
       '#tree' => TRUE,
     ];
+    $duration_options = [
+      'visual' => $shot_label,
+      'specific' => $this->t('Specific length'),
+    ];
+    if ($audio_duration !== NULL) {
+      $duration_options = [
+        'visual' => $shot_label,
+        'audio' => $audio_label,
+        'specific' => $this->t('Specific length'),
+      ];
+    }
     $form['settings']['duration'] = [
       '#type' => 'radios',
       '#title' => $this->t('Video duration'),
-      '#options' => [
-        'visual' => $shot_label,
-        'audio' => $audio_label,
-      ],
+      '#options' => $duration_options,
       '#default_value' => $audio_duration !== NULL ? 'audio' : 'visual',
       '#description' => !$has_audio
-        ? $this->t('No Audio media is selected, so only shot durations are available.')
+        ? $this->t('No Audio media is selected. Choose saved shot durations or retime the shots to a specific length.')
         : ($audio_duration !== NULL
-          ? $this->t('Shot time is estimated from saved shot lengths. Audio time is measured from the selected file. Audio-duration mode retimes the shots to match it.')
-          : $this->t('Shot time is estimated from saved shot lengths. The selected Audio media duration could not be measured, so audio-duration mode is unavailable.')),
+          ? $this->t('Shot time is estimated from saved shot lengths. Audio-duration and specific-length modes retime the shots to match their target.')
+          : $this->t('Shot time is estimated from saved shot lengths. The selected Audio media duration could not be measured, so audio-duration mode is unavailable. Specific-length mode remains available.')),
     ];
-    if (!$has_audio) {
-      $form['settings']['duration']['#options'] = ['visual' => $shot_label];
-    }
-    elseif ($audio_duration === NULL) {
-      $form['settings']['duration']['#options'] = ['visual' => $shot_label];
-    }
+    $form['settings']['specific_duration'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Specific length'),
+      '#default_value' => $this->formatMinutesSeconds($shot_duration),
+      '#placeholder' => '07:30',
+      '#size' => 8,
+      '#maxlength' => 7,
+      '#attributes' => ['pattern' => '[0-9]{1,4}:[0-5][0-9]', 'inputmode' => 'numeric'],
+      '#description' => $this->t('Enter minutes:seconds, for example 07:30.'),
+      '#states' => [
+        'visible' => [':input[name="settings[duration]"]' => ['value' => 'specific']],
+      ],
+    ];
     $form['settings']['shot_transition'] = [
       '#type' => 'select',
       '#title' => $this->t('Shot transitions'),
@@ -153,9 +168,37 @@ final class StoryboardVideoExportForm extends FormBase {
     return sprintf('%02d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60), $seconds % 60);
   }
 
+  /** Formats a duration as minutes and seconds for the specific-length field. */
+  private function formatMinutesSeconds(float $seconds): string {
+    $seconds = max(0, (int) round($seconds));
+    return sprintf('%02d:%02d', intdiv($seconds, 60), $seconds % 60);
+  }
+
+  /** {@inheritdoc} */
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    parent::validateForm($form, $form_state);
+    if ($form_state->getValue(['settings', 'duration']) !== 'specific') {
+      return;
+    }
+    $value = trim((string) $form_state->getValue(['settings', 'specific_duration']));
+    if (!preg_match('/^(\d{1,4}):([0-5]\d)$/D', $value, $matches)) {
+      $form_state->setErrorByName('settings][specific_duration', $this->t('Enter the specific length as minutes:seconds, for example 07:30.'));
+      return;
+    }
+    $seconds = ((int) $matches[1] * 60) + (int) $matches[2];
+    if ($seconds < 1) {
+      $form_state->setErrorByName('settings][specific_duration', $this->t('The specific length must be at least 00:01.'));
+      return;
+    }
+    $form_state->set('specific_duration_seconds', $seconds);
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $id = (int) $form_state->getValue('storyboard_id');
     $duration = (string) $form_state->getValue(['settings', 'duration']);
+    if ($duration === 'specific') {
+      $duration = 'specific:' . (int) $form_state->get('specific_duration_seconds');
+    }
     $include_audio = (bool) $form_state->getValue(['settings', 'include_audio']);
     $include_subtitles = (bool) $form_state->getValue(['settings', 'include_subtitles']);
     $transition = (string) $form_state->getValue(['settings', 'shot_transition']);

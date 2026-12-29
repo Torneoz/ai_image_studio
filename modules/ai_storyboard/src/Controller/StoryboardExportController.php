@@ -196,6 +196,11 @@ final class StoryboardExportController extends ControllerBase {
       $state = &$context['sandbox'];
       if (!$state) {
         $frames = $controller->timelineFrames($board);
+        $specificDuration = NULL;
+        if (preg_match('/^specific:(\d+)$/D', $durationMode, $durationMatch)) {
+          $specificDuration = (float) $durationMatch[1];
+          $durationMode = 'specific';
+        }
         if ($durationMode === 'audio') {
           $audio = $controller->storyboardAudioPath($board);
           if (!$audio) {
@@ -205,8 +210,16 @@ final class StoryboardExportController extends ControllerBase {
           $probe->setTimeout(30);
           $probe->mustRun();
           $target = (float) trim($probe->getOutput());
+        }
+        elseif ($durationMode === 'specific') {
+          $target = $specificDuration ?? 0.0;
+        }
+        else {
+          $target = 0.0;
+        }
+        if (in_array($durationMode, ['audio', 'specific'], TRUE)) {
           if ($target <= 0 || !$frames) {
-            throw new \RuntimeException('Cannot determine narration duration.');
+            throw new \RuntimeException($durationMode === 'specific' ? 'Cannot determine the requested render duration.' : 'Cannot determine narration duration.');
           }
           $visualDuration = array_sum(array_column($frames, 'duration'));
           $scale = $target / $visualDuration;
