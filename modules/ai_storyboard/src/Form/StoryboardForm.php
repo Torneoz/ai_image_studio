@@ -1420,6 +1420,7 @@ final class StoryboardForm extends FormBase {
       $image = $turn?->get('image')->entity;
       $video_turn = $shot->get('video_turn_id')->entity;
       $video = $video_turn?->get('video')->entity;
+      $video_estimate = $this->estimateShotVideoCost($board);
       $poster = $video_turn?->get('source_file_id')->entity ?? $image;
       $render_feedback = [];
       $prompt = trim((string) $shot->get('image_prompt')->value);
@@ -1479,6 +1480,14 @@ final class StoryboardForm extends FormBase {
           '#attributes' => ['class' => ['ai-storyboard-shot__body']],
           'heading' => ['#markup' => '<h3>' . $this->t('@scene : Shot @shot : @title', ['@scene' => $scene_name, '@shot' => $shot->get('shot_number')->value, '@title' => $shot->label()]) . '</h3>'],
           'technical' => ['#markup' => '<p class="ai-storyboard-shot__technical">' . implode(' · ', array_filter([$shot->get('shot_size')->value, $shot->get('camera_angle')->value, $shot->get('camera_move')->value, $shot->get('lens')->value, $shot->get('duration')->value . 's'])) . '</p>'],
+          'cost_estimate' => [
+            '#type' => 'item',
+            '#title' => $this->t('Estimated video cost'),
+            '#plain_text' => $video_estimate === NULL
+              ? $this->t('Unavailable for the selected model and settings.')
+              : $this->t('$@cost USD per shot', ['@cost' => number_format($video_estimate, 6, '.', '')]),
+            '#attributes' => ['class' => ['ai-storyboard-shot__cost-estimate']],
+          ],
           'render_feedback' => $render_feedback,
           'render_prompt' => $prompt !== '' ? [
             '#type' => 'details',
@@ -1559,6 +1568,7 @@ final class StoryboardForm extends FormBase {
         'body' => [
           '#type' => 'container', '#attributes' => ['class' => ['ai-storyboard-shot__body']],
           'render_prompt' => $body['render_prompt'],
+          'cost_estimate' => $body['cost_estimate'],
           'review_media' => $body['review_media'],
           'action' => $body['action'], 'dialogue' => $body['dialogue'],
           'characters_present' => [
@@ -1589,6 +1599,40 @@ final class StoryboardForm extends FormBase {
       unset($card);
     }
     $form['workspace']['#title'] = $this->t('Scenes and Shots — @shots · @seconds seconds estimated runtime', ['@shots' => $this->formatPlural(count($shots), '1 shot', '@count shots'), '@seconds' => round($total, 1)]);
+  }
+
+  /** Estimates one shot's video cost with the shared pricing catalogue. */
+  private function estimateShotVideoCost(object $board): ?float {
+    if (!\Drupal::hasService('torneo_ai.pricing_catalog')) {
+      return NULL;
+    }
+    $model = (string) $board->get('video_model')->value;
+    if ($model === '') {
+      return NULL;
+    }
+    [$provider, $modelId] = array_pad(explode('__', $model, 2), 2, '');
+    if ($provider === '' || $modelId === '') {
+      return NULL;
+    }
+    $operation = $this->imageGenerator->supportsReferenceVideo($model)
+      && $board->get('video_sequence_mode')->value === 'bridge'
+      ? 'reference_to_video'
+      : 'image_to_video';
+    try {
+      $cost = \Drupal::service('torneo_ai.pricing_catalog')->estimate(
+        $provider,
+        $operation,
+        $modelId,
+        [
+          'duration' => (int) ($board->get('video_duration')->value ?: 5),
+          'resolution' => (string) ($board->get('video_resolution')->value ?: '720p'),
+        ],
+      );
+      return is_numeric($cost) ? (float) $cost : NULL;
+    }
+    catch (\Throwable) {
+      return NULL;
+    }
   }
 
 }
