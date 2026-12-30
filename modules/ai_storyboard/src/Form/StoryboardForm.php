@@ -532,6 +532,12 @@ final class StoryboardForm extends FormBase {
         '#open' => FALSE, '#weight' => 90,
       ];
       $form['script_exports']['description'] = ['#markup' => '<p>' . $this->t('Exports the saved script. Save edits first. JSON also includes project, scene, shot and pinned character data (file references only). Other formats recognize basic screenplay structure; unstructured prose remains action text. Revisions, pagination and advanced Fountain markup are not converted.') . '</p>'];
+      $form['script_exports']['report'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Download complete storyboard report (Markdown)'),
+        '#url' => Url::fromRoute('ai_storyboard.download_report', ['ai_storyboard' => $ai_storyboard->id()]),
+        '#attributes' => ['class' => ['button', 'button--primary']],
+      ];
       foreach (\Drupal\ai_storyboard\Service\ScriptExporter::FORMATS as $format => $label) {
         $form['script_exports'][$format] = [
           '#type' => 'link', '#title' => $label,

@@ -66,6 +66,99 @@ final class StoryboardExportController extends ControllerBase {
     return $response;
   }
 
+  /** Downloads a complete human-readable storyboard report. */
+  public function downloadReport(object $ai_storyboard): Response {
+    $sections = [];
+    $sections[] = '# ' . (string) $ai_storyboard->label();
+    $sections[] = 'Generated ' . date('Y-m-d H:i:s T');
+    $sections[] = '';
+    $sections[] = '## Project';
+    $sections[] = $this->reportFields($ai_storyboard, [
+      'title', 'machine_name', 'status', 'creative_brief', 'script', 'continuity_bible',
+      'character_bible', 'visual_style', 'aspect_ratio', 'shot_transition',
+      'max_prompt_length', 'chat_model', 'image_model', 'video_model',
+      'video_sequence_mode', 'video_duration', 'video_resolution', 'video_prompt',
+      'audio_prompt', 'youtube_reference_url', 'default_thumbnail_prompt',
+    ]);
+    $audioMedia = $ai_storyboard->hasField('audio_media') ? $ai_storyboard->get('audio_media')->entity : NULL;
+    $sections[] = '**Project audio media**' . "\n" . ($audioMedia ? $audioMedia->label() : 'None attached');
+    $thumbnail = $ai_storyboard->hasField('default_thumbnail') ? $ai_storyboard->get('default_thumbnail')->entity : NULL;
+    $sections[] = '**Default thumbnail**' . "\n" . ($thumbnail ? $thumbnail->label() : 'None attached');
+    $sections[] = '## Scenes';
+    foreach ($this->reportEntities($ai_storyboard, 'ai_storyboard_scene', 'scene_number') as $scene) {
+      $sections[] = '### Scene ' . $scene->get('scene_number')->value . ' — ' . $scene->label();
+      $sections[] = $this->reportFields($scene, [
+        'source_label', 'source_revision', 'bible_snapshot', 'overrides',
+        'script_excerpt', 'conditions', 'action', 'character_states',
+      ]);
+      $cast = array_map(static fn(object $entity): string => $entity->label(), $scene->get('cast_ids')->referencedEntities());
+      $sections[] = '**Characters present**' . "\n" . ($cast ? implode(', ', $cast) : 'None listed');
+      $sections[] = '';
+    }
+    $sections[] = '## Project characters';
+    foreach ($this->reportEntities($ai_storyboard, 'ai_storyboard_cast', 'title') as $character) {
+      $sections[] = '### ' . $character->label();
+      $sections[] = $this->reportFields($character, [
+        'source_label', 'source_revision', 'bible_snapshot', 'voice_snapshot',
+        'voice_model', 'overrides',
+      ]);
+      $sections[] = '';
+    }
+    $sections[] = '## Shots';
+    foreach ($this->reportEntities($ai_storyboard, 'ai_storyboard_shot', 'position') as $shot) {
+      $scene = $shot->get('scene_id')->entity;
+      $speaker = $shot->get('speaker_id')->entity;
+      $sections[] = '### Scene ' . ($shot->get('scene_number')->value ?: '—') . ', Shot ' . ($shot->get('shot_number')->value ?: '—') . ' — ' . $shot->label();
+      $sections[] = $this->reportFields($shot, [
+        'position', 'status', 'duration', 'shot_size', 'camera_angle', 'camera_move',
+        'lens', 'lighting', 'action', 'dialogue', 'characters_present', 'audio',
+        'image_prompt', 'continuity_notes',
+      ]);
+      $sections[] = '**Scene link**' . "\n" . ($scene?->label() ?? 'None');
+      $sections[] = '**Dialogue speaker**' . "\n" . ($speaker?->label() ?? 'None');
+      foreach ([['Keyframe', 'studio_turn_id', 'image'], ['Video sequence', 'video_turn_id', 'video']] as [$label, $field, $mediaField]) {
+        $turn = $shot->get($field)->entity;
+        $file = $turn?->get($mediaField)->entity;
+        $details = $file ? $file->getFileUri() : 'Not generated';
+        if ($turn) {
+          $details .= '\n' . 'Status: ' . $turn->get('status')->value;
+          $details .= '\n' . 'Provider/model: ' . $turn->get('provider_id')->value . ' / ' . $turn->get('model_id')->value;
+          $details .= '\n' . 'Cost: ' . ($turn->get('estimated_cost')->isEmpty() ? 'Unavailable' : '$' . number_format((float) $turn->get('estimated_cost')->value, 6) . ' USD (' . $turn->get('cost_source')->value . ')');
+          if ($turn->get('error_message')->value) {
+            $details .= '\n' . 'Error: ' . $turn->get('error_message')->value;
+          }
+        }
+        $sections[] = '**' . $label . '**' . "\n" . $details;
+      }
+      $sections[] = '';
+    }
+    $response = new Response(implode("\n", $sections), 200, ['Content-Type' => 'text/markdown; charset=UTF-8']);
+    $response->headers->set('Content-Disposition', $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $this->projectFilename($ai_storyboard) . '-storyboard-report.md'));
+    $response->headers->set('Cache-Control', 'private, no-store');
+    $response->headers->set('X-Content-Type-Options', 'nosniff');
+    return $response;
+  }
+
+  /** Loads access-visible project records in a stable order. */
+  private function reportEntities(object $board, string $type, string $sort): array {
+    $storage = $this->storyboardEntityTypeManager->getStorage($type);
+    $ids = $storage->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->sort($sort)->sort('id')->execute();
+    return array_values(array_filter($storage->loadMultiple($ids), static fn(object $entity): bool => $entity->access('view')));
+  }
+
+  /** Formats selected nonempty entity fields with their human labels. */
+  private function reportFields(object $entity, array $fields): string {
+    $lines = [];
+    foreach ($fields as $name) {
+      if (!$entity->hasField($name) || $entity->get($name)->isEmpty() || !$entity->get($name)->access('view')) {
+        continue;
+      }
+      $value = $entity->get($name)->value;
+      $lines[] = '**' . (string) $entity->get($name)->getFieldDefinition()->getLabel() . '**' . "\n" . (string) $value;
+    }
+    return $lines ? implode("\n\n", $lines) : 'No details recorded.';
+  }
+
   /**
    * Constructs the storyboard export controller.
    */
@@ -402,7 +495,7 @@ final class StoryboardExportController extends ControllerBase {
           array_push($cmd, '-f', 'srt', '-i', 'subs.srt');
         }
         if ($mix) {
-          array_push($cmd, '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '0:v', '-map', '[a]', '-c:v', 'copy');
+          array_push($cmd, '-filter_complex', '[1:a]aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[narration];[0:a]aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[clip];[narration][clip]sidechaingate=threshold=0.015:ratio=9000:range=0:attack=20:release=350:makeup=1[open_narration];[open_narration][clip]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '0:v', '-map', '[a]', '-c:v', 'copy');
         }
         else {
           array_push($cmd, '-map', '0:v', '-map', '0:a', '-c:v', 'copy');
@@ -429,7 +522,7 @@ final class StoryboardExportController extends ControllerBase {
         }
         array_push($cmd, '-map', '0:v', '-c:v', 'copy');
         if ($mix) {
-          array_push($cmd, '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '[a]');
+          array_push($cmd, '-filter_complex', '[1:a]aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[narration];[0:a]aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[clip];[narration][clip]sidechaingate=threshold=0.015:ratio=9000:range=0:attack=20:release=350:makeup=1[open_narration];[open_narration][clip]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]', '-map', '[a]');
         }
         else {
           array_push($cmd, '-map', '0:a');
