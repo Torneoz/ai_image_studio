@@ -25,3 +25,14 @@ services:
   ai_narration.source_loader:
     class: Drupal\ai_narration\Service\NarrationSourceLoader
     arguments: ['@http_client', '@entity_type.manager', '@current_user']
+
+  ai_narration.chapter_queue_subscriber:
+    class: Drupal\ai_narration\EventSubscriber\NarrationChapterQueueSubscriber
+    arguments: ['@ai_image_studio.queue_runner']
+    tags:
+      - { name: event_subscriber }
+
+  ai_narration.tts_timeout_middleware:
+    class: Drupal\ai_narration\Service\NarrationTtsTimeoutMiddleware
+    tags:
+      - { name: http_client_middleware }

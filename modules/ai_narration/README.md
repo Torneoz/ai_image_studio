@@ -10,17 +10,19 @@ and provider transport behavior in the provider modules where they belong.
 
 `NarrationGenerator` is the reusable application boundary: it validates the
 selected provider/voice, invokes the operation, checks that audio was returned,
-and persists a managed permanent file in `public://ai-narration`. The form only
-collects text and renders the resulting download link, so future callers (a
-queue worker, a node action, or Storyboard integration) can reuse the same
-service without duplicating TTS logic.
+and persists a managed permanent file in `public://ai-narration`. Chapter
+generation is queued after the browser response, and the edit screen refreshes
+while the worker reports progress. The worker extends PHP execution to 900
+seconds for provider requests and processes each chapter's sentence-aligned
+parts before assembling the final result.
 
 Narration projects own a voice selection and an explicit per-request character
 limit. Chapters are ordered records belonging to a project and retain their
 source text, generation state, errors, and generated chunk files. Always set
-the project limit below the provider/voice limit: `NarrationTextChunker` splits
-at sentence boundaries and only falls back to words or long-token slices when
-needed, so a request never exceeds the stored maximum.
+the project limit at or below the provider limit. `NarrationTextChunker` only
+splits between complete sentences and never divides a word. If one sentence is
+longer than the effective provider limit, generation stops with an explanation
+so the script can be revised without silently changing its wording.
 
 ## Setup
 

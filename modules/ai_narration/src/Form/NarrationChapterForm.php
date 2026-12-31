@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\ai_narration\Form;
 
-use Drupal\ai_narration\Service\NarrationChapterBatch;
 use Drupal\ai_narration\Service\NarrationDurationInspector;
 use Drupal\ai_narration\Service\NarrationGenerator;
 use Drupal\ai_narration\Service\NarrationMediaPublisher;
@@ -156,14 +155,43 @@ final class NarrationChapterForm extends ContentEntityForm {
       $form['#attached']['drupalSettings']['aiNarration']['modelCharacterLimits'][$model_option] = $this->generator->getInputCharacterLimit($model_option);
     }
     if (!$this->entity->isNew()) {
+      $form['#cache']['max-age'] = 0;
       $this->buildJobSettings($form, $form_state);
       $this->buildPreviousGenerationResult($form, $form_state);
+      $generation = \Drupal::keyValue('ai_narration.chapter_generation')->get((int) $this->entity->id(), []);
+      $generationActive = in_array($generation['status'] ?? '', ['queued', 'processing'], TRUE);
+      if ($generationActive) {
+        $form['generation_progress'] = [
+          '#type' => 'item',
+          '#title' => $this->t('Narration generation'),
+          '#plain_text' => (string) ($generation['message'] ?? $this->t('Generation is in progress.')),
+          '#weight' => 88,
+        ];
+        if (isset($form['job_settings'])) {
+          $form['job_settings']['#disabled'] = TRUE;
+        }
+        $form['#attached']['html_head'][] = [
+          ['#tag' => 'meta', '#attributes' => ['http-equiv' => 'refresh', 'content' => '10']],
+          'ai_narration_chapter_generation_refresh',
+        ];
+      }
+      elseif (($generation['status'] ?? '') === 'failed') {
+        $form['generation_progress'] = [
+          '#type' => 'item',
+          '#title' => $this->t('Last narration generation failed'),
+          '#plain_text' => (string) ($generation['message'] ?? $this->t('Generation failed.')),
+          '#weight' => 88,
+        ];
+      }
       $form['generate_narration'] = [
         '#type' => 'submit',
         '#value' => $this->t('Generate narration'),
         '#weight' => 89,
-        '#submit' => ['::submitForm', '::save', '::startNarrationBatch'],
+        '#submit' => ['::submitForm', '::save', '::queueNarrationGeneration'],
       ];
+      if ($generationActive) {
+        $form['generate_narration']['#access'] = FALSE;
+      }
       $form['#attached']['library'][] = 'ai_narration/audio_share';
       $form['generation_feedback'] = [
         '#type' => 'container',
@@ -628,10 +656,13 @@ final class NarrationChapterForm extends ContentEntityForm {
   }
 
   /**
-   * Starts progressive generation with one batch operation per provider call.
+   * Queues chapter generation after saving the current text and settings.
    */
-  public function startNarrationBatch(array &$form, FormStateInterface $form_state): void {
+  public function queueNarrationGeneration(array &$form, FormStateInterface $form_state): void {
     $chapter = $this->entity;
+    $form_state->setRedirect('entity.ai_narration_chapter.edit_form', [
+      'ai_narration_chapter' => $chapter->id(),
+    ]);
     $project = $chapter->get('project_id')->entity;
     if ($project === NULL) {
       $this->messenger()->addError($this->t('Choose a narration project before generating audio.'));
@@ -652,7 +683,13 @@ final class NarrationChapterForm extends ContentEntityForm {
       return;
     }
     // Respect the provider's known request limit and any stricter project cap.
-    $chunks = $this->textChunker->split($text, $limit);
+    try {
+      $chunks = $this->textChunker->split($text, $limit);
+    }
+    catch (\InvalidArgumentException $exception) {
+      $this->messenger()->addError($this->t('Narration text could not be divided into provider-safe sentences: @error', ['@error' => $exception->getMessage()]));
+      return;
+    }
     if ($chunks === []) {
       $this->messenger()->addError($this->t('Add narration text before generating audio.'));
       return;
@@ -666,39 +703,27 @@ final class NarrationChapterForm extends ContentEntityForm {
       'text_normalization' => (bool) ($settings['text_normalization'] ?? $project->get('text_normalization')->value),
     ];
     \Drupal::service('user.data')->set('ai_narration', $this->currentUser()->id(), 'player_mode', (string) $form_state->getValue('player_mode'));
-    $chapter->set('status', 'generating');
+    $chapter->set('status', 'queued');
     $chapter->set('error_message', '');
     $chapter->save();
-
-    $operations = [];
-    foreach ($chunks as $index => $chunk) {
-      $operations[] = [
-        NarrationChapterBatch::class . '::generateChunk',
-        [
-          (int) $chapter->id(),
-          $chunk,
-          $model,
-          $voice,
-          $format,
-          $parameters,
-          $index + 1,
-          count($chunks),
-          mb_strlen($text),
-        ],
-      ];
-    }
-    batch_set([
-      'title' => $this->t('Generating narration chapter'),
-      'init_message' => $this->t('Preparing @count narration parts.', ['@count' => count($chunks)]),
-      'progress_message' => $this->t('Completed @current of @total parts.'),
-      'error_message' => $this->t('Chapter narration generation was interrupted.'),
-      'operations' => $operations,
-      'finished' => [NarrationChapterBatch::class, 'finish'],
+    $message = (string) $this->t('Queued @count sentence-aligned parts. This page refreshes automatically.', ['@count' => count($chunks)]);
+    \Drupal::keyValue('ai_narration.chapter_generation')->set((int) $chapter->id(), [
+      'status' => 'queued',
+      'message' => $message,
+      'current' => 0,
+      'total' => count($chunks),
+      'queued_at' => $this->time->getRequestTime(),
     ]);
-    $redirect = Url::fromRoute('entity.ai_narration_chapter.edit_form', [
-      'ai_narration_chapter' => $chapter->id(),
+    \Drupal::queue('ai_narration_chapter_generation')->createItem([
+      'chapter_id' => (int) $chapter->id(),
+      'input_characters' => mb_strlen($text),
+      'chunks' => $chunks,
+      'model' => $model,
+      'voice' => $voice,
+      'format' => $format,
+      'parameters' => $parameters,
     ]);
-    $form_state->setResponse(batch_process($redirect));
+    $this->messenger()->addStatus($this->t('Narration generation queued. The result will appear here when processing completes.'));
   }
 
   public function ajaxGenerate(array &$form, FormStateInterface $form_state): AjaxResponse {

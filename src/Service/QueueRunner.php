@@ -28,13 +28,18 @@ final class QueueRunner {
 
   /**
    * Claims and processes one queue item.
+   *
+   * @param string $queue_id
+   *   The queue worker plugin ID.
+   * @param int $lease_seconds
+   *   How long the claimed item remains unavailable to other runners.
    */
-  public function runOne(string $queue_id): void {
+  public function runOne(string $queue_id, int $lease_seconds = 900): void {
     $queue = $this->queueFactory->get($queue_id);
     // DatabaseQueue only claims items with a zero lease. Release expired
     // delays here as web-driven processing can run without Drupal cron.
     $queue->garbageCollection();
-    $item = $queue->claimItem(900);
+    $item = $queue->claimItem(max(1, $lease_seconds));
     if ($item === FALSE) {
       return;
     }

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Drupal\ai_narration\Service;
 
 /**
- * Splits narration text into provider-safe requests without losing text.
+ * Splits narration text into provider-safe requests at sentence boundaries.
  */
 final class NarrationTextChunker {
 
   /**
-   * Splits at paragraph or sentence boundaries, then words as a last resort.
+   * Splits between complete sentences without breaking words or sentences.
    *
    * @return string[]
    *   Non-empty chunks, each no longer than $maximumCharacters.
@@ -23,21 +23,28 @@ final class NarrationTextChunker {
     if ($text === '') {
       return [];
     }
-    $sentences = preg_split('/(?<=[.!?])\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $sentences = $this->sentences($text);
     $chunks = [];
     $current = '';
     foreach ($sentences as $sentence) {
-      foreach ($this->splitLongSegment(trim($sentence), $maximumCharacters) as $segment) {
-        $candidate = $current === '' ? $segment : $current . ' ' . $segment;
-        if (mb_strlen($candidate) <= $maximumCharacters) {
-          $current = $candidate;
-          continue;
-        }
-        if ($current !== '') {
-          $chunks[] = $current;
-        }
-        $current = $segment;
+      $sentence = trim($sentence);
+      $sentenceLength = mb_strlen($sentence);
+      if ($sentenceLength > $maximumCharacters) {
+        throw new \InvalidArgumentException(sprintf(
+          'A narration sentence is %d characters long, which exceeds this model limit of %d. Add a sentence break before generating.',
+          $sentenceLength,
+          $maximumCharacters,
+        ));
       }
+      $candidate = $current === '' ? $sentence : $current . ' ' . $sentence;
+      if (mb_strlen($candidate) <= $maximumCharacters) {
+        $current = $candidate;
+        continue;
+      }
+      if ($current !== '') {
+        $chunks[] = $current;
+      }
+      $current = $sentence;
     }
     if ($current !== '') {
       $chunks[] = $current;
@@ -46,41 +53,37 @@ final class NarrationTextChunker {
   }
 
   /**
-   * Breaks one overlong sentence on words, preserving every character.
+   * Finds punctuation-delimited sentences and keeps closing quotes attached.
    *
    * @return string[]
-   *   Safe segments.
+   *   Sentence-like units from the supplied script.
    */
-  private function splitLongSegment(string $segment, int $maximumCharacters): array {
-    if (mb_strlen($segment) <= $maximumCharacters) {
-      return [$segment];
-    }
-    $words = preg_split('/\s+/u', $segment, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    $segments = [];
-    $current = '';
-    foreach ($words as $word) {
-      // A single token can exceed a provider limit; split it deterministically.
-      while (mb_strlen($word) > $maximumCharacters) {
-        if ($current !== '') {
-          $segments[] = $current;
-          $current = '';
-        }
-        $segments[] = mb_substr($word, 0, $maximumCharacters);
-        $word = mb_substr($word, $maximumCharacters);
+  private function sentences(string $text): array {
+    preg_match_all('/[.!?]+["\'”’)]*(?=\s|$)/u', $text, $matches, PREG_OFFSET_CAPTURE);
+    $sentences = [];
+    $offset = 0;
+    foreach ($matches[0] as [$boundary, $boundaryOffset]) {
+      $end = $boundaryOffset + strlen($boundary);
+      $sentence = trim(substr($text, $offset, $end - $offset));
+      if ($sentence === '') {
+        continue;
       }
-      $candidate = $current === '' ? $word : $current . ' ' . $word;
-      if (mb_strlen($candidate) > $maximumCharacters && $current !== '') {
-        $segments[] = $current;
-        $current = $word;
+      if (preg_match('/(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|Capt|Gen|Sgt|vs|etc|e\.g|i\.e)\.$/i', $sentence)
+        || preg_match('/(?:^|\s)(?:[A-Za-z]\.){2,}$/', $sentence)
+        || preg_match('/(?:^|\s)[A-Z]\.$/', $sentence)) {
+        continue;
       }
-      else {
-        $current = $candidate;
+      $sentences[] = $sentence;
+      $offset = $end;
+      while ($offset < strlen($text) && ctype_space($text[$offset])) {
+        $offset++;
       }
     }
-    if ($current !== '') {
-      $segments[] = $current;
+    $tail = trim(substr($text, $offset));
+    if ($tail !== '') {
+      $sentences[] = $tail;
     }
-    return $segments;
+    return $sentences;
   }
 
 }

@@ -122,7 +122,8 @@ final class NarrationGenerator {
    *
    * OpenAI publishes a 4,096-character input limit for its TTS models.
    * Gemini exposes token-based limits rather than a stable character limit,
-   * so its value is the application's conservative request safeguard.
+   * so its value is the application's conservative request safeguard. Grok's
+   * REST TTS endpoint documents a 60,000-character request limit.
    */
   public function getInputCharacterLimit(string $modelOption): ?int {
     $provider = explode('__', $modelOption, 2)[0] ?? '';
@@ -130,6 +131,7 @@ final class NarrationGenerator {
       'openai', 'openai_realtime' => 4096,
       'gemini' => 10000,
       'elevenlabs' => 5000,
+      'grok' => 60000,
       default => NULL,
     };
   }
