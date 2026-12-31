@@ -85,9 +85,10 @@ final class NarrationChapterQueueWorker extends QueueWorkerBase implements Conta
     $started = microtime(TRUE);
     $state->set($chapterId, [
       'status' => 'processing',
-      'message' => 'Starting narration generation.',
+      'message' => (string) $this->t('Starting narration generation.'),
       'current' => 0,
       'total' => $total,
+      'active_part' => 0,
       'processing_at' => \Drupal::time()->getCurrentTime(),
     ]);
     $chapter->set('status', 'generating');
@@ -101,9 +102,13 @@ final class NarrationChapterQueueWorker extends QueueWorkerBase implements Conta
         $part = $index + 1;
         $state->set($chapterId, [
           'status' => 'processing',
-          'message' => (string) $this->t('Generating part @part of @total.', ['@part' => $part, '@total' => $total]),
+          'message' => (string) $this->t('Generating segment @segment of @total.', [
+            '@segment' => $part,
+            '@total' => $total,
+          ]),
           'current' => $index,
           'total' => $total,
+          'active_part' => $part,
           'processing_at' => \Drupal::time()->getCurrentTime(),
         ]);
         $file = $this->generator->generate(
@@ -117,16 +122,17 @@ final class NarrationChapterQueueWorker extends QueueWorkerBase implements Conta
         $files[] = $file;
         $segmentDurations[] = [
           'duration' => $this->durationInspector->getDuration($file) ?? 0.0,
-          'label' => 'Part ' . $part,
+          'label' => 'Segment ' . $part,
         ];
         $state->set($chapterId, [
           'status' => 'processing',
-          'message' => (string) $this->t('Completed @current of @total parts.', [
+          'message' => (string) $this->t('Completed @current of @total segments.', [
             '@current' => $part,
             '@total' => $total,
           ]),
           'current' => $part,
           'total' => $total,
+          'active_part' => 0,
           'processing_at' => \Drupal::time()->getCurrentTime(),
         ]);
       }
@@ -157,9 +163,10 @@ final class NarrationChapterQueueWorker extends QueueWorkerBase implements Conta
       $chapter->save();
       $state->set($chapterId, [
         'status' => 'complete',
-        'message' => (string) $this->t('Narration generation completed with @count parts.', ['@count' => $total]),
+        'message' => (string) $this->t('Narration generation completed with @count segments.', ['@count' => $total]),
         'current' => $total,
         'total' => $total,
+        'active_part' => 0,
         'completed_at' => \Drupal::time()->getCurrentTime(),
       ]);
     }
@@ -179,12 +186,16 @@ final class NarrationChapterQueueWorker extends QueueWorkerBase implements Conta
    * Marks a queued chapter generation as failed and exposes its error.
    */
   private function fail(object $chapter, object $state, string $message): void {
+    $progress = (array) $state->get((int) $chapter->id(), []);
     $chapter->set('status', 'failed');
     $chapter->set('error_message', $message);
     $chapter->save();
     $state->set((int) $chapter->id(), [
       'status' => 'failed',
       'message' => $message,
+      'current' => (int) ($progress['current'] ?? 0),
+      'total' => (int) ($progress['total'] ?? 0),
+      'active_part' => (int) ($progress['active_part'] ?? 0),
       'failed_at' => \Drupal::time()->getCurrentTime(),
     ]);
   }

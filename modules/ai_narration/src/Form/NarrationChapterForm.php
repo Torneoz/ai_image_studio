@@ -161,11 +161,44 @@ final class NarrationChapterForm extends ContentEntityForm {
       $generation = \Drupal::keyValue('ai_narration.chapter_generation')->get((int) $this->entity->id(), []);
       $generationActive = in_array($generation['status'] ?? '', ['queued', 'processing'], TRUE);
       if ($generationActive) {
+        $total = max(1, (int) ($generation['total'] ?? 1));
+        $current = min($total, max(0, (int) ($generation['current'] ?? 0)));
+        $activeSegment = (int) ($generation['active_part'] ?? 0);
+        $segmentItems = [];
+        for ($segment = 1; $segment <= $total; $segment++) {
+          $status = $segment <= $current
+            ? $this->t('Complete')
+            : ($segment === $activeSegment ? $this->t('Generating') : $this->t('Queued'));
+          $segmentItems[] = $this->t('Segment @segment — @status', ['@segment' => $segment, '@status' => $status]);
+        }
         $form['generation_progress'] = [
-          '#type' => 'item',
-          '#title' => $this->t('Narration generation'),
-          '#plain_text' => (string) ($generation['message'] ?? $this->t('Generation is in progress.')),
+          '#type' => 'details',
+          '#title' => $this->t('Narration batch progress'),
+          '#open' => TRUE,
           '#weight' => 88,
+          'message' => [
+            '#type' => 'item',
+            '#plain_text' => (string) ($generation['message'] ?? $this->t('Generation is in progress.')),
+          ],
+          'progress' => [
+            '#type' => 'html_tag',
+            '#tag' => 'progress',
+            '#value' => $this->t('@current of @total segments completed', ['@current' => $current, '@total' => $total]),
+            '#attributes' => [
+              'value' => $current,
+              'max' => $total,
+              'aria-label' => $this->t('Narration segment progress'),
+            ],
+          ],
+          'counts' => [
+            '#type' => 'item',
+            '#plain_text' => $this->t('@current of @total segments completed.', ['@current' => $current, '@total' => $total]),
+          ],
+          'segments' => [
+            '#theme' => 'item_list',
+            '#title' => $this->t('Segments'),
+            '#items' => $segmentItems,
+          ],
         ];
         if (isset($form['job_settings'])) {
           $form['job_settings']['#disabled'] = TRUE;
