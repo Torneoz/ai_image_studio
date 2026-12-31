@@ -33,10 +33,12 @@
   color: #09201f;
   cursor: pointer;
   display: inline-flex;
+  flex: 0 0 var(--ai-narration-player-play-size, 2.35rem);
   font-size: var(--ai-narration-player-font-size, 0.85rem);
   height: var(--ai-narration-player-play-size, 2.35rem);
   justify-content: center;
   line-height: 1;
+  min-width: var(--ai-narration-player-play-size, 2.35rem);
   padding: 0;
   width: var(--ai-narration-player-play-size, 2.35rem);
 }
