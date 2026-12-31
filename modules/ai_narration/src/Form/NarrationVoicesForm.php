@@ -144,12 +144,12 @@ final class NarrationVoicesForm extends FormBase {
       'grok' => ['leo', 'rex', 'sal'],
     ];
     if (in_array($voice_id, $feminine[$provider] ?? [], TRUE)) {
-      return (string) $this->t('Likely feminine-sounding');
+      return (string) $this->t('Feminine');
     }
     if (in_array($voice_id, $masculine[$provider] ?? [], TRUE)) {
-      return (string) $this->t('Likely masculine-sounding');
+      return (string) $this->t('Masculine');
     }
-    return (string) $this->t('Unknown or androgynous; voice names are not reliable evidence');
+    return (string) $this->t('Unknown');
   }
   /** Returns the preferred current model for each provider; Grok models are voices. */
   private function voiceModels(): array {
