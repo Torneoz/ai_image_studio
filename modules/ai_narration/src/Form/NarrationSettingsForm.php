@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\ai_narration\Form;
 
 use Drupal\ai_narration\Service\NarrationGenerator;
+use Drupal\ai_narration\Service\NarrationPricing;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -166,6 +167,23 @@ final class NarrationSettingsForm extends ConfigFormBase {
       '#description' => $this->t('Actual waveform uses the audio file’s amplitude data. Generic bars are a lightweight equalizer-style display.'),
       '#ajax' => $preview_ajax,
     ];
+    $pricingData = $this->config('ai_narration.settings')->get('pricing_data_json')
+      ?: json_encode(NarrationPricing::defaultData(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    $form['pricing_data_json'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Narration pricing data (JSON)'),
+      '#default_value' => $form_state->getValue('pricing_data_json') ?? $pricingData,
+      '#rows' => 20,
+      '#description' => $this->t('Editable provider list prices used on the Narration Voices page. Gemini and OpenAI token-based TTS estimates use an approximate speaking duration. Save changes before downloading the cost data.'),
+      '#weight' => 15,
+    ];
+    $form['download_pricing_data'] = [
+      '#type' => 'link',
+      '#title' => $this->t('Download current cost data (JSON)'),
+      '#url' => Url::fromRoute('ai_narration.download_pricing_data'),
+      '#attributes' => ['class' => ['button']],
+      '#weight' => 16,
+    ];
     $module_path = \Drupal::service('extension.list.module')->getPath('ai_narration');
     $test_audio_url = Url::fromUri('base:' . $module_path . '/css/ui-test-file.mp3')->toString();
     $form['player_preview'] = [
@@ -223,6 +241,19 @@ final class NarrationSettingsForm extends ConfigFormBase {
     return $form['player_preview'];
   }
 
+  /**
+   * {@inheritdoc}
+   */
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    try {
+      NarrationPricing::decode((string) $form_state->getValue('pricing_data_json'));
+    }
+    catch (\InvalidArgumentException $exception) {
+      $form_state->setErrorByName('pricing_data_json', $exception->getMessage());
+    }
+    parent::validateForm($form, $form_state);
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $this->config('ai_narration.settings')
       ->set('default_model', (string) $form_state->getValue('default_model'))
@@ -238,6 +269,7 @@ final class NarrationSettingsForm extends ConfigFormBase {
       ->set('player_text_colour', (string) $form_state->getValue('player_text_colour'))
       ->set('player_height', (string) $form_state->getValue('player_height'))
       ->set('player_display_style', (string) $form_state->getValue('player_display_style'))
+      ->set('pricing_data_json', json_encode(NarrationPricing::decode((string) $form_state->getValue('pricing_data_json')), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))
       ->save();
     parent::submitForm($form, $form_state);
   }

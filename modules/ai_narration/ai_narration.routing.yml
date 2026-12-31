@@ -14,6 +14,14 @@ ai_narration.settings:
   requirements:
     _permission: 'administer ai narration'
 
+ai_narration.download_pricing_data:
+  path: '/admin/config/ai/narration/pricing-data'
+  defaults:
+    _controller: '\Drupal\ai_narration\Controller\NarrationPricingController::download'
+    _title: 'Download narration pricing data'
+  requirements:
+    _permission: 'administer ai narration'
+
 ai_narration.voices:
   path: '/admin/content/ai-narration/voices'
   defaults:

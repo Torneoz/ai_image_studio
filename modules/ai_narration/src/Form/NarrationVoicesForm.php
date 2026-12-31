@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\ai_narration\Form;
 
 use Drupal\ai_narration\Service\NarrationGenerator;
+use Drupal\ai_narration\Service\NarrationPricing;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -51,7 +52,6 @@ final class NarrationVoicesForm extends FormBase {
     ];
     $form['actions']['generate'] = ['#type' => 'submit', '#value' => $this->t('Generate examples'), '#button_type' => 'primary'];
     $form['voices'] = ['#type' => 'table', '#attributes' => ['id' => 'ai-narration-voices-table'], '#header' => [$this->t('Provider / model'), $this->t('Voice name'), $this->t('Perceived voice'), $this->t('Estimated cost'), $this->t('Speech preview'), $this->t('Action')], '#empty' => $this->t('No authenticated provider voices are available.'), '#caption' => $this->t('Each preview speaks the voice name, provider/model, and cautious perceived-voice guess before the sample text. Guesses describe perceived sound and may be wrong.')];
-    $characters = mb_strlen((string) ($form_state->getValue('text') ?: 'This is a narration voice example.'));
     $saved_examples = $this->savedExamples();
     foreach ($this->filteredVoiceModels((string) ($form_state->getValue('provider') ?? '')) as $model => $label) foreach ($this->generator()->getVoiceOptions($model) as $voice => $voice_label) {
       $url = ($form_state->get('examples') ?? [])[$model . '::' . $voice] ?? $saved_examples[$model . '::' . $voice] ?? NULL;
@@ -63,7 +63,8 @@ final class NarrationVoicesForm extends FormBase {
         '#attributes' => ['class' => ['ai-narration-result']],
         'audio' => ['#type' => 'html_tag', '#tag' => 'audio', '#attributes' => ['controls' => TRUE, 'preload' => 'metadata', 'src' => $url]],
       ] : ($error ? ['#plain_text' => $error] : ['#markup' => $this->t('Not generated')]);
-      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'perceived_voice' => ['#plain_text' => $this->voicePresentationGuess($model, $voice)], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text'], ['provider']], '#model_option' => $model, '#voice_option' => $voice, '#voice_label' => $voice_label, '#model_label' => $label, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
+      $previewText = $this->previewText((string) ($form_state->getValue('text') ?: 'This is a narration voice example.'), $model, $label, $voice_label, $this->voicePresentationGuess($model, $voice));
+      $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'perceived_voice' => ['#plain_text' => $this->voicePresentationGuess($model, $voice)], 'cost' => ['#plain_text' => $this->estimateCost($model, mb_strlen($previewText))], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text'], ['provider']], '#model_option' => $model, '#voice_option' => $voice, '#voice_label' => $voice_label, '#model_label' => $label, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
     }
     return $form;
   }
@@ -100,9 +101,18 @@ final class NarrationVoicesForm extends FormBase {
   }
   public function ajaxGenerateExample(array &$form, FormStateInterface $form_state): array { return $form['voices']; }
   private function estimateCost(string $model, int $characters): string {
-    if (!str_starts_with($model, 'openai__')) return (string) $this->t('Unavailable');
-    $rate = str_contains($model, 'tts-1-hd') ? 0.00003 : 0.000015;
-    return '$' . number_format($characters * $rate, 4) . ' / ' . number_format($characters) . ' chars';
+    $json = (string) ($this->config('ai_narration.settings')->get('pricing_data_json') ?: json_encode(NarrationPricing::defaultData()));
+    try {
+      $estimate = NarrationPricing::estimate($model, $characters, NarrationPricing::decode($json));
+    }
+    catch (\InvalidArgumentException) {
+      return (string) $this->t('Pricing data unavailable');
+    }
+    if (!$estimate) {
+      return (string) $this->t('Unavailable');
+    }
+    $prefix = $estimate['approximate'] ? '~' : '';
+    return $prefix . '$' . number_format((float) $estimate['amount'], 6, '.', '') . ' USD / ' . number_format($characters) . ' chars';
   }
 
   /** Adds audible voice and provider context before the supplied sample. */

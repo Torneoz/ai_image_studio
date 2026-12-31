@@ -41,3 +41,6 @@ ai_narration.settings:
     player_display_style:
       type: string
       label: 'Enhanced audio player display style'
+    pricing_data_json:
+      type: string_long
+      label: 'Editable narration pricing data in JSON format'
