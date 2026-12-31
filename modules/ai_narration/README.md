@@ -30,3 +30,11 @@ needed, so a request never exceeds the stored maximum.
 
 Generated audio is a permanent managed public file; review public-file and
 provider retention policies before using sensitive text.
+
+## Optional OpenAI Realtime support
+
+The nested `ai_narration_openai_realtime` module exposes OpenAI's Realtime
+speech model as an additional Drupal AI text-to-speech provider. Enable it when
+`ai_provider_openai` is configured with a direct OpenAI API key. The model
+appears alongside the other available narration providers. Realtime speech can
+deviate from the supplied script, so review the output before publishing.

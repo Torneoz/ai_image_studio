@@ -56,6 +56,10 @@ final class NarrationGenerator {
         ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'],
         ['Alloy', 'Ash', 'Ballad', 'Coral', 'Echo', 'Fable', 'Nova', 'Onyx', 'Sage', 'Shimmer', 'Verse'],
       ),
+      'openai_realtime' => array_combine(
+        ['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar'],
+        ['Alloy', 'Ash', 'Ballad', 'Coral', 'Echo', 'Sage', 'Shimmer', 'Verse', 'Marin', 'Cedar'],
+      ),
       'gemini' => array_combine(
         ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Zephyr'],
         ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Zephyr'],
@@ -123,7 +127,7 @@ final class NarrationGenerator {
   public function getInputCharacterLimit(string $modelOption): ?int {
     $provider = explode('__', $modelOption, 2)[0] ?? '';
     return match ($provider) {
-      'openai' => 4096,
+      'openai', 'openai_realtime' => 4096,
       'gemini' => 10000,
       'elevenlabs' => 5000,
       default => NULL,
@@ -149,6 +153,7 @@ final class NarrationGenerator {
     try {
       $configuration = match ($providerId) {
         'openai' => $voice !== '' ? ['voice' => $voice] : [],
+        'openai_realtime' => $voice !== '' ? ['voice' => $voice] : [],
         'gemini' => $voice !== '' ? ['voiceName' => $voice] : [],
         // The ElevenLabs Drupal provider reads these from its configuration,
         // rather than from the model argument supplied to textToSpeech().
@@ -168,6 +173,12 @@ final class NarrationGenerator {
         $configuration['response_format'] = $format;
       }
       $configuration += $this->validateParameters($providerId, $parameters);
+      $tags = ['ai_narration'];
+      $moderationMode = (int) ($parameters['moderation_mode'] ?? 0);
+      $skipModeration = $moderationMode === 2 || ($moderationMode === 0 && $this->configFactory->get('ai_narration.settings')->get('skip_openai_moderation'));
+      if (in_array($providerId, ['openai', 'openai_realtime'], TRUE) && $skipModeration) {
+        $tags[] = 'skip_moderation';
+      }
       $provider = $this->providerManager->createInstance($providerId, $configuration);
       // Drupal AI provider plugins keep request-level settings separately from
       // their construction options. Configure the instance explicitly so
@@ -177,12 +188,6 @@ final class NarrationGenerator {
         && \Drupal::service('ai_storyboard_billing.credential_manager')->usesPersonalKeys();
       if (!$provider->isUsable() && !$personal_keys) {
         throw new \RuntimeException('The selected text-to-speech provider is not available.');
-      }
-      $tags = ['ai_narration'];
-      $moderationMode = (int) ($parameters['moderation_mode'] ?? 0);
-      $skipModeration = $moderationMode === 2 || ($moderationMode === 0 && $this->configFactory->get('ai_narration.settings')->get('skip_openai_moderation'));
-      if ($providerId === 'openai' && $skipModeration) {
-        $tags[] = 'skip_moderation';
       }
       $audio = $provider->textToSpeech(new TextToSpeechInput($text), $modelId, $tags)->getNormalized()[0] ?? NULL;
       if ($audio === NULL || $audio->getBinary() === '') {

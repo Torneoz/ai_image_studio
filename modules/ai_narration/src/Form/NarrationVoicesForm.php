@@ -132,11 +132,13 @@ final class NarrationVoicesForm extends FormBase {
     $voice_id = strtolower(trim(explode('::', $voice, 2)[0]));
     $feminine = [
       'openai' => ['ballad', 'coral', 'nova', 'sage', 'shimmer'],
+      'openai_realtime' => ['ballad', 'coral', 'sage', 'shimmer'],
       'gemini' => ['aoede', 'kore', 'leda', 'zephyr'],
       'grok' => ['ara', 'eve'],
     ];
     $masculine = [
       'openai' => ['ash', 'echo', 'fable', 'onyx'],
+      'openai_realtime' => ['ash', 'echo'],
       'gemini' => ['charon', 'fenrir', 'orus', 'puck'],
       'grok' => ['leo', 'rex', 'sal'],
     ];

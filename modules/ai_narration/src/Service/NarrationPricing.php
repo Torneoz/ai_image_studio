@@ -19,6 +19,7 @@ final class NarrationPricing {
       'description' => 'Provider list-price estimates. Verify rates with the linked provider source before budgeting.',
       'rates' => [
         self::speechTokenRate('openai', 'gpt-4o-mini-tts', 0.6, 12),
+        self::speechTokenRate('openai_realtime', 'gpt-realtime-2.1-mini', 0.6, 20),
         self::characterRate('openai', 'tts-1-hd', 30, 'https://openai.com/api/pricing/'),
         self::characterRate('openai', 'tts-1', 15, 'https://openai.com/api/pricing/'),
         self::characterRate('elevenlabs', 'turbo', 40, 'https://elevenlabs.io/pricing/api'),
@@ -60,9 +61,11 @@ final class NarrationPricing {
       'audio_usd_per_million_tokens' => $audioRate,
       'audio_tokens_per_second' => 25,
       'estimated_characters_per_minute' => 900,
-      'source_url' => $provider === 'gemini'
-        ? 'https://cloud.google.com/text-to-speech/pricing'
-        : 'https://developers.openai.com/api/docs/models/gpt-4o-mini-tts',
+      'source_url' => match ($provider) {
+        'gemini' => 'https://cloud.google.com/text-to-speech/pricing',
+        'openai_realtime' => 'https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini',
+        default => 'https://developers.openai.com/api/docs/models/gpt-4o-mini-tts',
+      },
     ];
   }
 

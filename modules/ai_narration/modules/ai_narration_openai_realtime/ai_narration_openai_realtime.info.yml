@@ -1,0 +1,9 @@
+name: 'AI Narration OpenAI Realtime'
+type: module
+description: 'Adds OpenAI Realtime text-to-speech support to AI Narration.'
+package: 'AI'
+core_version_requirement: ^10.3 || ^11
+dependencies:
+  - ai_narration:ai_narration
+  - ai_provider_openai:ai_provider_openai
+

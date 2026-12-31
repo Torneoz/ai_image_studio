@@ -1,0 +1,9 @@
+services:
+  logger.channel.ai_narration_openai_realtime:
+    parent: logger.channel_base
+    arguments: ['ai_narration_openai_realtime']
+
+  ai_narration_openai_realtime.client:
+    class: Drupal\ai_narration_openai_realtime\Service\RealtimeAudioClient
+    arguments: ['@config.factory', '@key.repository', '@logger.channel.ai_narration_openai_realtime']
+
