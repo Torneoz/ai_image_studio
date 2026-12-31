@@ -6,19 +6,18 @@ namespace Drupal\ai_narration\Form;
 
 use Drupal\ai_narration\Service\NarrationGenerator;
 use Drupal\Core\File\FileUrlGeneratorInterface;
-use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\user\UserDataInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 final class NarrationVoicesForm extends FormBase {
-  public function __construct(private readonly NarrationGenerator $generator, private readonly FileUrlGeneratorInterface $urls, private readonly ConfigFactoryInterface $configFactory) {}
-  public static function create(ContainerInterface $c): static { return new static($c->get('ai_narration.generator'), $c->get('file_url_generator'), $c->get('config.factory')); }
+  public function __construct(private readonly NarrationGenerator $generator, private readonly FileUrlGeneratorInterface $urls) {}
+  public static function create(ContainerInterface $c): static { return new static($c->get('ai_narration.generator'), $c->get('file_url_generator')); }
   public function getFormId(): string { return 'ai_narration_voices'; }
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#cache']['contexts'][] = 'user';
-    $settings = $this->configFactory->get('ai_narration.settings');
+    $settings = $this->config('ai_narration.settings');
     $player_mode = (string) ($settings->get('player_mode') ?: 'native');
     $display_style = (string) ($settings->get('player_display_style') ?: 'waveform');
     $form['#attached']['library'][] = 'ai_narration/enhanced_player';
