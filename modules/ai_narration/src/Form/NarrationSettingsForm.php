@@ -42,6 +42,7 @@ final class NarrationSettingsForm extends ConfigFormBase {
       'event' => 'change',
     ];
     $display_style = (string) ($form_state->getValue('player_display_style') ?? $this->config('ai_narration.settings')->get('player_display_style') ?: 'waveform');
+    $player_mode = (string) ($form_state->getValue('player_mode') ?? $this->config('ai_narration.settings')->get('player_mode') ?: 'native');
     $colour_mode = (string) $setting('player_colour_mode', 'default');
     $accent_colour = (string) $setting('player_accent_colour', '#24c7b9');
     $waveform_colour = (string) $setting('player_waveform_colour', '#74fff0');
@@ -74,6 +75,7 @@ final class NarrationSettingsForm extends ConfigFormBase {
       ],
       '#default_value' => $this->config('ai_narration.settings')->get('player_mode') ?: 'native',
       '#description' => $this->t('Users can override this choice on narration screens.'),
+      '#ajax' => $preview_ajax,
     ];
     $form['player_colour_mode'] = [
       '#type' => 'radios',
@@ -197,7 +199,7 @@ final class NarrationSettingsForm extends ConfigFormBase {
       '#weight' => 20,
     ];
     $player_settings = [
-      'playerModeDefault' => 'enhanced',
+      'playerModeDefault' => $player_mode,
       'playerAccentColour' => $accent_colour,
       'playerColourMode' => $colour_mode,
       'playerWaveformColour' => $waveform_colour,

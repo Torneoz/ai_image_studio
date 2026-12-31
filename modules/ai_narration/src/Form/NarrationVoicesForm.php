@@ -6,17 +6,36 @@ namespace Drupal\ai_narration\Form;
 
 use Drupal\ai_narration\Service\NarrationGenerator;
 use Drupal\Core\File\FileUrlGeneratorInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\user\UserDataInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 final class NarrationVoicesForm extends FormBase {
-  public function __construct(private readonly NarrationGenerator $generator, private readonly FileUrlGeneratorInterface $urls) {}
-  public static function create(ContainerInterface $c): static { return new static($c->get('ai_narration.generator'), $c->get('file_url_generator')); }
+  public function __construct(private readonly NarrationGenerator $generator, private readonly FileUrlGeneratorInterface $urls, private readonly ConfigFactoryInterface $configFactory) {}
+  public static function create(ContainerInterface $c): static { return new static($c->get('ai_narration.generator'), $c->get('file_url_generator'), $c->get('config.factory')); }
   public function getFormId(): string { return 'ai_narration_voices'; }
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#cache']['contexts'][] = 'user';
+    $settings = $this->configFactory->get('ai_narration.settings');
+    $player_mode = (string) ($settings->get('player_mode') ?: 'native');
+    $display_style = (string) ($settings->get('player_display_style') ?: 'waveform');
+    $form['#attached']['library'][] = 'ai_narration/enhanced_player';
+    $form['#attached']['drupalSettings']['aiNarration'] = [
+      'playerModeDefault' => $player_mode,
+      'playerAccentColour' => $settings->get('player_accent_colour') ?: '#24c7b9',
+      'playerColourMode' => $settings->get('player_colour_mode') ?: 'default',
+      'playerWaveformColour' => $settings->get('player_waveform_colour') ?: '#74fff0',
+      'playerUnplayedWaveformColour' => $settings->get('player_unplayed_waveform_colour') ?: '#4c898a',
+      'playerSpeedControlColour' => $settings->get('player_speed_control_colour') ?: '#e9fffc',
+      'playerControlBackgroundColour' => $settings->get('player_control_background_colour') ?: '#0c2527',
+      'playerBackgroundColour' => $settings->get('player_background_colour') ?: '#102b2d',
+      'playerTextColour' => $settings->get('player_text_colour') ?: '#e9fffc',
+      'playerHeight' => $settings->get('player_height') ?: '4rem',
+      'playerDisplayStyle' => $display_style,
+    ];
+    $form['#cache']['tags'] = $settings->getCacheTags();
     $form['text'] = ['#type' => 'textarea', '#title' => $this->t('Example text'), '#default_value' => $form_state->getValue('text') ?: 'This is a narration voice example.', '#required' => TRUE, '#rows' => 3];
     $provider_options = $this->providerOptions();
     $form['provider'] = [
@@ -40,7 +59,11 @@ final class NarrationVoicesForm extends FormBase {
       $source_key = $model . '::' . $voice;
       $key = md5($source_key);
       $error = ($form_state->get('example_errors') ?? [])[$source_key] ?? NULL;
-      $example = $url ? ['#type' => 'html_tag', '#tag' => 'audio', '#attributes' => ['controls' => TRUE, 'src' => $url]] : ($error ? ['#plain_text' => $error] : ['#markup' => $this->t('Not generated')]);
+      $example = $url ? [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['ai-narration-result']],
+        'audio' => ['#type' => 'html_tag', '#tag' => 'audio', '#attributes' => ['controls' => TRUE, 'preload' => 'metadata', 'src' => $url]],
+      ] : ($error ? ['#plain_text' => $error] : ['#markup' => $this->t('Not generated')]);
       $form['voices'][$key] = ['provider' => ['#plain_text' => $label], 'voice' => ['#plain_text' => $voice_label], 'perceived_voice' => ['#plain_text' => $this->voicePresentationGuess($model, $voice)], 'cost' => ['#plain_text' => $this->estimateCost($model, $characters)], 'example' => $example, 'action' => ['#type' => 'submit', '#name' => 'generate_' . $key, '#value' => $this->t('Generate preview'), '#submit' => ['::generateExample'], '#limit_validation_errors' => [['text'], ['provider']], '#model_option' => $model, '#voice_option' => $voice, '#voice_label' => $voice_label, '#model_label' => $label, '#ajax' => ['callback' => '::ajaxGenerateExample', 'wrapper' => 'ai-narration-voices-table', 'progress' => ['type' => 'throbber', 'message' => $this->t('Generating speech preview…')]]]];
     }
     return $form;
