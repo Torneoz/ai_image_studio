@@ -34,9 +34,9 @@
     wrapper.style.setProperty('--ai-narration-player-control-background', values.controlBackground);
     wrapper.style.setProperty('--ai-narration-player-height', values.height);
     const heightValue = Number.parseFloat(values.height);
-    wrapper.style.setProperty('--ai-narration-player-play-size', `${Math.max(1.2, heightValue - 1.1)}rem`);
-    wrapper.style.setProperty('--ai-narration-player-waveform-height', `${Math.max(0.75, heightValue - 1.5)}rem`);
-    wrapper.style.setProperty('--ai-narration-player-font-size', `${Math.max(0.65, Math.min(1, heightValue * 0.22))}rem`);
+    wrapper.style.setProperty('--ai-narration-player-play-size', `${Math.max(1.2, heightValue - 1.8)}rem`);
+    wrapper.style.setProperty('--ai-narration-player-waveform-height', `${Math.max(0.65, heightValue - 2.2)}rem`);
+    wrapper.style.setProperty('--ai-narration-player-font-size', `${Math.max(0.6, Math.min(0.9, heightValue * 0.2))}rem`);
   };
 
   const formatTime = (seconds) => {
