@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\ai_narration\Form;
 
+use Drupal\ai_narration\Service\NarrationChapterBatch;
 use Drupal\ai_narration\Service\NarrationDurationInspector;
 use Drupal\ai_narration\Service\NarrationGenerator;
 use Drupal\ai_narration\Service\NarrationMediaPublisher;
@@ -161,12 +162,7 @@ final class NarrationChapterForm extends ContentEntityForm {
         '#type' => 'submit',
         '#value' => $this->t('Generate narration'),
         '#weight' => 89,
-        '#submit' => ['::submitForm', '::save', '::generateNarration'],
-        '#ajax' => [
-          'callback' => '::ajaxGenerate',
-          'wrapper' => 'ai-narration-chapter-feedback',
-          'progress' => ['type' => 'throbber', 'message' => $this->t('Generating narration…')],
-        ],
+        '#submit' => ['::submitForm', '::save', '::startNarrationBatch'],
       ];
       $form['#attached']['library'][] = 'ai_narration/audio_share';
       $form['generation_feedback'] = [
@@ -632,105 +628,78 @@ final class NarrationChapterForm extends ContentEntityForm {
   }
 
   /**
-   * Generates audio using the selected project's shared settings.
+   * Starts progressive generation with one batch operation per provider call.
    */
-  public function generateNarration(array &$form, FormStateInterface $form_state): void {
-    try {
-      \Drupal::service('user.data')->set('ai_narration', $this->currentUser()->id(), 'player_mode', (string) $form_state->getValue('player_mode'));
-      $chapter = $this->entity;
-      $project = $chapter->get('project_id')->entity;
-      if ($project === NULL) {
-        throw new \RuntimeException('Choose a narration project before generating audio.');
-      }
-      $text = (string) $chapter->get('text')->value;
-      $settings = $form_state->getValue('job_settings') ?? [];
-      $model = (string) ($settings['model'] ?? $project->get('model')->value);
-      if ($model === '') {
-        throw new \RuntimeException('The selected narration project has no text-to-speech model.');
-      }
-      $project_limit = (int) $project->get('max_input_characters')->value;
-      $model_limit = $this->generator->getInputCharacterLimit($model);
-      $limit = $model_limit ?? 4096;
-      if ($project_limit > 0) {
-        $limit = min($project_limit, $limit);
-      }
-      if ($limit < 100) {
-        throw new \RuntimeException('The effective input-character limit must be at least 100.');
-      }
-      $started = microtime(TRUE);
-      $generatedAt = $this->time->getRequestTime();
-      $voice = (string) ($settings['voice'] ?? $project->get('voice')->value);
-      $format = (string) ($settings['format'] ?? $project->get('format')->value);
-      $parameters = [
-        'moderation_mode' => (int) ($project->get('moderation_mode')->value ?? 0),
-        'language' => (string) ($settings['language'] ?? $project->get('language')->value),
-        'speed' => $settings['speed'] ?? ($project->get('speed')->value ?: 1),
-        'text_normalization' => (bool) ($settings['text_normalization'] ?? $project->get('text_normalization')->value),
-      ];
-      $files = [];
-      $segment_durations = [];
-      $duration = 0.0;
-      $chapter->set('audio_files', []);
-      foreach ($this->textChunker->split($text, $limit) as $index => $chunk) {
-        $file = $this->generator->generate($chunk, $model, $voice, $format, $parameters, (string) $chapter->label() . '-' . ($index + 1));
-        $files[] = $file;
-        $file_duration = $this->getDurationInspector()->getDuration($file) ?? 0.0;
-        $duration += $file_duration;
-        $segment_durations[] = ['duration' => $file_duration, 'label' => 'Part ' . ($index + 1)];
-        $chapter->get('audio_files')->appendItem(['target_id' => $file->id()]);
-      }
-      $file = end($files);
-      $entire = \Drupal::service('ai_narration.audio_merger')->merge($files, (string) $chapter->label());
-      $seconds = microtime(TRUE) - $started;
-      $metadata = [
-        'model' => $model,
-        'voice' => $voice,
-        'format' => $format,
-        'parameters' => $parameters,
-        'input_characters' => mb_strlen($text),
-        'file_ids' => array_map(static fn ($file) => (int) $file->id(), $files),
-        'entire_file_id' => $entire?->id(),
-        'audio_segments' => count($files),
-        'segment_durations' => $segment_durations,
-        'bytes' => (int) $file->getSize(),
-        'mime' => $file->getMimeType(),
-        'runtime_seconds' => $duration,
-        'generation_seconds' => $seconds,
-        'generated_at' => gmdate(DATE_ATOM, $generatedAt),
-      ];
-      $chapter->set('last_generated_audio', ['target_id' => $file->id()]);
-      $chapter->set('generation_metadata', json_encode($metadata, JSON_UNESCAPED_SLASHES));
-      $chapter->set('status', 'complete');
-      $chapter->set('error_message', '');
-      $chapter->save();
-      $form_state->set('generation_result', [
-        'url' => $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri()),
-        'entire' => $entire ? ['url' => $this->fileUrlGenerator->generateAbsoluteString($entire->getFileUri()), 'markers' => $segment_durations] : NULL,
-        'segments' => array_map(fn ($audio_file) => ['url' => $this->fileUrlGenerator->generateAbsoluteString($audio_file->getFileUri()), 'name' => $audio_file->getFilename()], $files),
-        'fid' => $file->id(),
-        'model' => $model,
-        'voice' => $voice,
-        'format' => $format,
-        'characters' => mb_strlen($text),
-        'bytes' => array_sum(array_map(static fn ($audio_file) => $audio_file->getSize(), $files)),
-        'mime' => $file->getMimeType(),
-        'duration' => $duration,
-        'seconds' => $seconds,
-        'generated_at' => $generatedAt,
-      ]);
+  public function startNarrationBatch(array &$form, FormStateInterface $form_state): void {
+    $chapter = $this->entity;
+    $project = $chapter->get('project_id')->entity;
+    if ($project === NULL) {
+      $this->messenger()->addError($this->t('Choose a narration project before generating audio.'));
+      return;
     }
-    catch (\Throwable $exception) {
-      $this->entity->set('status', 'failed');
-      $message = $exception->getMessage();
-      if ($exception instanceof \Drupal\ai_narration\Service\NarrationModerationException) {
-        $message = $this->t('Part @part: @message', ['@part' => $index + 1, '@message' => $message]);
-        $form_state->setTemporaryValue('moderation_excerpt', $exception->excerpt);
-      }
-      $this->entity->set('error_message', (string) $message);
-      $this->entity->save();
-      $form_state->set('generation_error', (string) $message);
+    $text = (string) $chapter->get('text')->value;
+    $settings = $form_state->getValue('job_settings') ?? [];
+    $model = (string) ($settings['model'] ?? $project->get('model')->value);
+    if ($model === '') {
+      $this->messenger()->addError($this->t('The selected narration project has no text-to-speech model.'));
+      return;
     }
-    $form_state->setRebuild();
+    $model_limit = $this->generator->getInputCharacterLimit($model) ?? 4096;
+    $project_limit = (int) $project->get('max_input_characters')->value;
+    $limit = $project_limit > 0 ? min($project_limit, $model_limit) : $model_limit;
+    if ($limit < 100) {
+      $this->messenger()->addError($this->t('The effective input-character limit must be at least 100.'));
+      return;
+    }
+    // Smaller units keep individual provider calls comfortably below common
+    // PHP request timeouts while Drupal Batch handles the full chapter.
+    $chunks = $this->textChunker->split($text, min($limit, 1000));
+    if ($chunks === []) {
+      $this->messenger()->addError($this->t('Add narration text before generating audio.'));
+      return;
+    }
+    $voice = (string) ($settings['voice'] ?? $project->get('voice')->value);
+    $format = (string) ($settings['format'] ?? $project->get('format')->value);
+    $parameters = [
+      'moderation_mode' => (int) ($project->get('moderation_mode')->value ?? 0),
+      'language' => (string) ($settings['language'] ?? $project->get('language')->value),
+      'speed' => $settings['speed'] ?? ($project->get('speed')->value ?: 1),
+      'text_normalization' => (bool) ($settings['text_normalization'] ?? $project->get('text_normalization')->value),
+    ];
+    \Drupal::service('user.data')->set('ai_narration', $this->currentUser()->id(), 'player_mode', (string) $form_state->getValue('player_mode'));
+    $chapter->set('status', 'generating');
+    $chapter->set('error_message', '');
+    $chapter->save();
+
+    $operations = [];
+    foreach ($chunks as $index => $chunk) {
+      $operations[] = [
+        NarrationChapterBatch::class . '::generateChunk',
+        [
+          (int) $chapter->id(),
+          $chunk,
+          $model,
+          $voice,
+          $format,
+          $parameters,
+          $index + 1,
+          count($chunks),
+          mb_strlen($text),
+        ],
+      ];
+    }
+    batch_set([
+      'title' => $this->t('Generating narration chapter'),
+      'init_message' => $this->t('Preparing @count narration parts.', ['@count' => count($chunks)]),
+      'progress_message' => $this->t('Completed @current of @total parts.'),
+      'error_message' => $this->t('Chapter narration generation was interrupted.'),
+      'operations' => $operations,
+      'finished' => [NarrationChapterBatch::class, 'finish'],
+    ]);
+    $redirect = Url::fromRoute('entity.ai_narration_chapter.edit_form', [
+      'ai_narration_chapter' => $chapter->id(),
+    ]);
+    $form_state->setResponse(batch_process($redirect));
   }
 
   public function ajaxGenerate(array &$form, FormStateInterface $form_state): AjaxResponse {
