@@ -55,7 +55,7 @@
   };
 
   const pauseOthers = (audio) => {
-    document.querySelectorAll('.ai-narration-result audio').forEach((other) => {
+    document.querySelectorAll('.ai-narration-result audio, audio.ai-narration-player').forEach((other) => {
       if (other !== audio && !other.paused) {
         other.pause();
       }
@@ -265,9 +265,9 @@
 
   Drupal.behaviors.aiNarrationEnhancedPlayer = {
     attach(context) {
-      once('ai-narration-enhanced-player', '.ai-narration-result audio', context).forEach(enhance);
+      once('ai-narration-enhanced-player', '.ai-narration-result audio, audio.ai-narration-player', context).forEach(enhance);
       once('ai-narration-player-mode', '[data-ai-narration-player-mode]', context).forEach((select) => {
-        select.addEventListener('change', () => document.querySelectorAll('.ai-narration-result audio').forEach(refreshMode));
+        select.addEventListener('change', () => document.querySelectorAll('.ai-narration-result audio, audio.ai-narration-player').forEach(refreshMode));
       });
       const previewAttributes = {
         player_colour_mode: 'aiNarrationPlayerColourMode',
