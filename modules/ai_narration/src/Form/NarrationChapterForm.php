@@ -651,9 +651,8 @@ final class NarrationChapterForm extends ContentEntityForm {
       $this->messenger()->addError($this->t('The effective input-character limit must be at least 100.'));
       return;
     }
-    // Smaller units keep individual provider calls comfortably below common
-    // PHP request timeouts while Drupal Batch handles the full chapter.
-    $chunks = $this->textChunker->split($text, min($limit, 1000));
+    // Respect the provider's known request limit and any stricter project cap.
+    $chunks = $this->textChunker->split($text, $limit);
     if ($chunks === []) {
       $this->messenger()->addError($this->t('Add narration text before generating audio.'));
       return;
