@@ -177,8 +177,9 @@ final class NarrationSettingsForm extends ConfigFormBase {
       $pricingRates = [];
     }
     $form['narration_pricing'] = [
-      '#type' => 'fieldset',
+      '#type' => 'details',
       '#title' => $this->t('Narration Pricing'),
+      '#open' => FALSE,
       '#weight' => 14,
     ];
     $form['narration_pricing']['pricing_data_guide'] = [
@@ -246,7 +247,7 @@ final class NarrationSettingsForm extends ConfigFormBase {
           ],
         ],
       ],
-      '#weight' => 20,
+      '#weight' => 13,
     ];
     $player_settings = [
       'playerModeDefault' => $player_mode,
