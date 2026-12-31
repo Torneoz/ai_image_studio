@@ -1,0 +1,30 @@
+text_to_speech:
+  input:
+    description: 'Textual representation of the speech.'
+    type: 'string'
+    default: 'Narration text.'
+    required: true
+  authentication:
+    description: 'OpenAI API key configured by the OpenAI provider.'
+    type: 'string'
+    default: ''
+    required: true
+  configuration:
+    voice:
+      label: 'Voice'
+      description: 'The Realtime voice used for speech generation.'
+      type: 'string'
+      default: 'marin'
+      required: true
+      constraints:
+        options:
+          - alloy
+          - ash
+          - ballad
+          - coral
+          - echo
+          - sage
+          - shimmer
+          - verse
+          - marin
+          - cedar
