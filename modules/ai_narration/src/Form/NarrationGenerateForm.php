@@ -7,6 +7,7 @@ namespace Drupal\ai_narration\Form;
 use Drupal\ai_narration\Service\NarrationGenerator;
 use Drupal\ai_narration\Service\NarrationMediaPublisher;
 use Drupal\ai_narration\Service\NarrationDurationInspector;
+use Drupal\ai_narration\Service\NarrationPricing;
 use Drupal\ai_narration\Service\NarrationSourceLoader;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Ajax\AjaxResponse;
@@ -403,10 +404,30 @@ final class NarrationGenerateForm extends FormBase {
           $result['parameters'] === [] ? $this->t('Request parameters: provider defaults') : $this->t('Request parameters: @parameters', ['@parameters' => json_encode($result['parameters'], JSON_UNESCAPED_SLASHES)]),
           !empty($result['source']) ? $this->t('Text source: @source', ['@source' => $result['source']]) : $this->t('Text source: local text'),
           $this->t('Provider-reported price: unavailable'),
+          $this->buildCostEstimate((string) $result['model'], (int) $result['characters']),
         ],
       ];
     }
     return $form;
+  }
+
+  /** Builds a cost estimate from the configured narration pricing data. */
+  private function buildCostEstimate(string $model, int $characters): string|\Drupal\Core\StringTranslation\TranslatableMarkup {
+    $json = (string) ($this->narrationConfigFactory->get('ai_narration.settings')->get('pricing_data_json') ?: json_encode(NarrationPricing::defaultData()));
+    try {
+      $estimate = NarrationPricing::estimate($model, $characters, NarrationPricing::decode($json));
+    }
+    catch (\InvalidArgumentException) {
+      return $this->t('Estimated cost: unavailable because pricing data is invalid');
+    }
+    if ($estimate === NULL) {
+      return $this->t('Estimated cost: unavailable for this model');
+    }
+    $prefix = $estimate['approximate'] ? '~' : '';
+    return $this->t('Estimated cost: @prefix$@amount USD (based on configured pricing)', [
+      '@prefix' => $prefix,
+      '@amount' => number_format((float) $estimate['amount'], 6, '.', ''),
+    ]);
   }
 
   /** Builds the explicit source loader used by Simple Narration. */
