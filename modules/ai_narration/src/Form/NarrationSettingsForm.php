@@ -169,20 +169,51 @@ final class NarrationSettingsForm extends ConfigFormBase {
     ];
     $pricingData = $this->config('ai_narration.settings')->get('pricing_data_json')
       ?: json_encode(NarrationPricing::defaultData(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    $pricingDataValue = (string) ($form_state->getValue('pricing_data_json') ?? $pricingData);
+    try {
+      $pricingRates = NarrationPricing::decode($pricingDataValue)['rates'];
+    }
+    catch (\InvalidArgumentException) {
+      $pricingRates = [];
+    }
+    $form['pricing_data_guide'] = [
+      '#type' => 'details',
+      '#title' => $this->t('How narration pricing estimates work'),
+      '#open' => TRUE,
+      '#weight' => 14,
+      'summary' => [
+        '#markup' => '<p>' . $this->t('Narration Voices estimates each preview from its full submitted text, including the spoken voice and model introduction.') . '</p>'
+        . '<p>' . $this->t('Character-priced models use the character count multiplied by the configured USD rate per million characters. Token-priced models add text-token and generated-audio token estimates.') . '</p>'
+        . '<p>' . $this->t('Gemini and OpenAI token estimates assume 900 input characters per minute of speech and 25 audio tokens per second. They are marked approximate. Rates are list prices and exclude plan credits, free allowances, discounts, taxes, and account-specific terms. Unmatched models show Unavailable.') . '</p>',
+      ],
+      'rate_table' => [
+        '#type' => 'table',
+        '#header' => [$this->t('Provider'), $this->t('Model match'), $this->t('Configured pricing'), $this->t('Source')],
+        '#rows' => $this->pricingRateRows($pricingRates),
+        '#empty' => $this->t('Pricing data is invalid. Use Update Pricing Data to load the bundled rate table, or correct the JSON below.'),
+      ],
+    ];
     $form['pricing_data_json'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Narration pricing data (JSON)'),
-      '#default_value' => $form_state->getValue('pricing_data_json') ?? $pricingData,
+      '#default_value' => $pricingDataValue,
       '#rows' => 20,
-      '#description' => $this->t('Editable provider list prices used on the Narration Voices page. Gemini and OpenAI token-based TTS estimates use an approximate speaking duration. Save changes before downloading the cost data.'),
+      '#description' => $this->t('Editable provider list prices used on the Narration Voices page. Update Pricing Data loads the bundled rate table. It does not query live provider pricing APIs. Save changes before downloading the cost data.'),
       '#weight' => 15,
+    ];
+    $form['update_pricing_data'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Update Pricing Data'),
+      '#submit' => ['::updatePricingData'],
+      '#limit_validation_errors' => [],
+      '#weight' => 16,
     ];
     $form['download_pricing_data'] = [
       '#type' => 'link',
       '#title' => $this->t('Download current cost data (JSON)'),
-      '#url' => Url::fromRoute('ai_narration.download_pricing_data'),
+      '#url' => Url::fromUri('internal:/admin/config/ai/narration/pricing-data'),
       '#attributes' => ['class' => ['button']],
-      '#weight' => 16,
+      '#weight' => 17,
     ];
     $module_path = \Drupal::service('extension.list.module')->getPath('ai_narration');
     $test_audio_url = Url::fromUri('base:' . $module_path . '/css/ui-test-file.mp3')->toString();
@@ -241,6 +272,16 @@ final class NarrationSettingsForm extends ConfigFormBase {
     return $form['player_preview'];
   }
 
+  /** Reloads the bundled, maintained pricing table in the settings form. */
+  public function updatePricingData(array &$form, FormStateInterface $form_state): void {
+    $form_state->setValue('pricing_data_json', json_encode(
+      NarrationPricing::defaultData(),
+      JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+    ));
+    $form_state->setRebuild();
+    $this->messenger()->addStatus($this->t('Bundled pricing data loaded. Save the settings to apply it.'));
+  }
+
   /**
    * {@inheritdoc}
    */
@@ -272,6 +313,33 @@ final class NarrationSettingsForm extends ConfigFormBase {
       ->set('pricing_data_json', json_encode(NarrationPricing::decode((string) $form_state->getValue('pricing_data_json')), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))
       ->save();
     parent::submitForm($form, $form_state);
+  }
+
+  /** Builds rows describing the rates currently being edited. */
+  private function pricingRateRows(array $rates): array {
+    $rows = [];
+    foreach ($rates as $rate) {
+      $pricing = $rate['unit'] === 'characters'
+        ? $this->t('$@rate per 1 million characters', ['@rate' => number_format((float) $rate['usd_per_million'], 2)])
+        : $this->t('$@input per 1 million text tokens + $@audio per 1 million audio tokens. Duration is estimated.', [
+          '@input' => number_format((float) $rate['input_usd_per_million_tokens'], 2),
+          '@audio' => number_format((float) $rate['audio_usd_per_million_tokens'], 2),
+        ]);
+      $source = !empty($rate['source_url'])
+        ? [
+          '#type' => 'link',
+          '#title' => $this->t('Provider pricing'),
+          '#url' => Url::fromUri((string) $rate['source_url']),
+        ]
+        : ['#plain_text' => $this->t('Not provided')];
+      $rows[] = [
+        ['data' => ['#plain_text' => (string) $rate['provider']]],
+        ['data' => ['#plain_text' => (string) $rate['model_contains']]],
+        ['data' => ['#plain_text' => (string) $pricing]],
+        ['data' => $source],
+      ];
+    }
+    return $rows;
   }
 
 }
