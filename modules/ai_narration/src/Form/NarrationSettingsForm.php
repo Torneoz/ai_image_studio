@@ -176,11 +176,15 @@ final class NarrationSettingsForm extends ConfigFormBase {
     catch (\InvalidArgumentException) {
       $pricingRates = [];
     }
-    $form['pricing_data_guide'] = [
+    $form['narration_pricing'] = [
+      '#type' => 'fieldset',
+      '#title' => $this->t('Narration Pricing'),
+      '#weight' => 14,
+    ];
+    $form['narration_pricing']['pricing_data_guide'] = [
       '#type' => 'details',
       '#title' => $this->t('How narration pricing estimates work'),
       '#open' => TRUE,
-      '#weight' => 14,
       'summary' => [
         '#markup' => '<p>' . $this->t('Narration Voices estimates each preview from its full submitted text, including the spoken voice and model introduction.') . '</p>'
         . '<p>' . $this->t('Character-priced models use the character count multiplied by the configured USD rate per million characters. Token-priced models add text-token and generated-audio token estimates.') . '</p>'
@@ -193,27 +197,24 @@ final class NarrationSettingsForm extends ConfigFormBase {
         '#empty' => $this->t('Pricing data is invalid. Use Update Pricing Data to load the bundled rate table, or correct the JSON below.'),
       ],
     ];
-    $form['pricing_data_json'] = [
+    $form['narration_pricing']['pricing_data_json'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Narration pricing data (JSON)'),
       '#default_value' => $pricingDataValue,
       '#rows' => 20,
       '#description' => $this->t('Editable provider list prices used on the Narration Voices page. Update Pricing Data loads the bundled rate table. It does not query live provider pricing APIs. Save changes before downloading the cost data.'),
-      '#weight' => 15,
     ];
-    $form['update_pricing_data'] = [
+    $form['narration_pricing']['update_pricing_data'] = [
       '#type' => 'submit',
       '#value' => $this->t('Update Pricing Data'),
       '#submit' => ['::updatePricingData'],
       '#limit_validation_errors' => [],
-      '#weight' => 16,
     ];
-    $form['download_pricing_data'] = [
+    $form['narration_pricing']['download_pricing_data'] = [
       '#type' => 'link',
       '#title' => $this->t('Download current cost data (JSON)'),
       '#url' => Url::fromUri('internal:/admin/config/ai/narration/pricing-data'),
       '#attributes' => ['class' => ['button']],
-      '#weight' => 17,
     ];
     $module_path = \Drupal::service('extension.list.module')->getPath('ai_narration');
     $test_audio_url = Url::fromUri('base:' . $module_path . '/css/ui-test-file.mp3')->toString();
