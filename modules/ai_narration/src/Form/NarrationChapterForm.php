@@ -444,13 +444,75 @@ final class NarrationChapterForm extends ContentEntityForm {
       '#access' => in_array($provider, ['openai', 'grok', 'elevenlabs'], TRUE),
       '#description' => $this->t('Playback-speed multiplier for this one generation.'),
     ];
-    $form['job_settings']['language'] = [
-      '#type' => 'textfield',
-      '#title' => $this->t('Language'),
-      '#default_value' => $settings['language'] ?? $defaults['language'],
-      '#access' => in_array($provider, ['gemini', 'grok', 'elevenlabs'], TRUE),
-      '#description' => $this->t('Optional language or locale hint for this generation.'),
-    ];
+    if ($provider === 'gemini') {
+      $language_options = [
+        '' => $this->t('Auto-detect from narration text'),
+        'en-AU' => $this->t('English (Australia)'),
+        'en-GB' => $this->t('English (United Kingdom)'),
+        'en-US' => $this->t('English (United States)'),
+        'de-DE' => $this->t('German (Germany)'),
+        'es-ES' => $this->t('Spanish (Spain)'),
+        'es-US' => $this->t('Spanish (United States)'),
+        'fr-FR' => $this->t('French (France)'),
+        'fr-CA' => $this->t('French (Canada)'),
+        'hi-IN' => $this->t('Hindi (India)'),
+        'it-IT' => $this->t('Italian (Italy)'),
+        'ja-JP' => $this->t('Japanese (Japan)'),
+        'ko-KR' => $this->t('Korean (Korea)'),
+        'pt-BR' => $this->t('Portuguese (Brazil)'),
+        'ru-RU' => $this->t('Russian (Russia)'),
+      ];
+      $language = (string) ($settings['language'] ?? $defaults['language']);
+      $form['job_settings']['language'] = [
+        '#type' => 'select',
+        '#title' => $this->t('Speech language / accent'),
+        '#options' => $language_options,
+        '#default_value' => isset($language_options[$language]) ? $language : '',
+        '#description' => $this->t('Choose a locale to guide synthesis, including Australian, British, or American English. Leave on Auto-detect for Gemini to infer the language from the narration text.'),
+      ];
+    }
+    elseif ($provider === 'grok') {
+      $language_options = [
+        'auto' => $this->t('Auto-detect'),
+        'en' => $this->t('English'),
+        'ar-EG' => $this->t('Arabic (Egypt)'),
+        'ar-SA' => $this->t('Arabic (Saudi Arabia)'),
+        'ar-AE' => $this->t('Arabic (UAE)'),
+        'bn' => $this->t('Bengali'),
+        'zh' => $this->t('Chinese'),
+        'fr' => $this->t('French'),
+        'de' => $this->t('German'),
+        'hi' => $this->t('Hindi'),
+        'id' => $this->t('Indonesian'),
+        'it' => $this->t('Italian'),
+        'ja' => $this->t('Japanese'),
+        'ko' => $this->t('Korean'),
+        'pt-BR' => $this->t('Portuguese (Brazil)'),
+        'pt-PT' => $this->t('Portuguese (Portugal)'),
+        'ru' => $this->t('Russian'),
+        'es-MX' => $this->t('Spanish (Mexico)'),
+        'es-ES' => $this->t('Spanish (Spain)'),
+        'tr' => $this->t('Turkish'),
+        'vi' => $this->t('Vietnamese'),
+      ];
+      $language = (string) (($settings['language'] ?? $defaults['language']) ?: 'auto');
+      $form['job_settings']['language'] = [
+        '#type' => 'select',
+        '#title' => $this->t('Language / accent'),
+        '#options' => $language_options,
+        '#default_value' => isset($language_options[$language]) ? $language : 'auto',
+        '#description' => $this->t('Auto-detect uses the narration text. Choose a supported locale to guide the voice.'),
+      ];
+    }
+    elseif ($provider === 'elevenlabs') {
+      $form['job_settings']['language'] = [
+        '#type' => 'textfield',
+        '#title' => $this->t('Language code'),
+        '#default_value' => $settings['language'] ?? $defaults['language'],
+        '#maxlength' => 8,
+        '#description' => $this->t('Optional language code for this generation, such as en, fr, or ja. ElevenLabs accent is primarily determined by the selected voice.'),
+      ];
+    }
     $form['job_settings']['text_normalization'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Normalize text before speaking'),
