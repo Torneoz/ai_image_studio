@@ -860,6 +860,7 @@ function ai_image_studio_update_translation_storage(array &$sandbox, string $san
 
   $entity_type_id = $entity_type_ids[$sandbox[$index_key]];
   $entity_type = $entity_type_manager->getDefinition($entity_type_id);
+  ai_image_studio_prepare_translation_base_table($entity_type_id);
   $storage_definitions = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions($entity_type_id);
   if (!isset($sandbox[$storage_key][$entity_type_id]) || !is_array($sandbox[$storage_key][$entity_type_id])) {
     $sandbox[$storage_key][$entity_type_id] = [];
@@ -876,4 +877,44 @@ function ai_image_studio_update_translation_storage(array &$sandbox, string $san
     $sandbox['#finished'] = 1;
   }
   return 'Migrating existing AIIS entity storage for translation fields.';
+}
+
+/**
+ * Adds temporary language columns needed to load pre-translation entities.
+ *
+ * Before this update, these AIIS tables had no language columns. Drupal's
+ * schema migration loads the old records through the current entity storage,
+ * which already expects them. The columns are replaced as the target table
+ * layout is installed.
+ *
+ * @param string $entity_type_id
+ *   Entity type to prepare.
+ */
+function ai_image_studio_prepare_translation_base_table(string $entity_type_id): void {
+  $update_manager = \Drupal::entityDefinitionUpdateManager();
+  $original = $update_manager->getEntityType($entity_type_id);
+  if (!$original) {
+    return;
+  }
+  $table = $original->getBaseTable();
+  $schema = \Drupal::database()->schema();
+  if (!$schema->tableExists($table)) {
+    return;
+  }
+  if (!$schema->fieldExists($table, 'langcode')) {
+    $schema->addField($table, 'langcode', [
+      'type' => 'varchar',
+      'length' => 12,
+      'not null' => TRUE,
+      'default' => \Drupal::languageManager()->getDefaultLanguage()->getId(),
+    ]);
+  }
+  if (!$schema->fieldExists($table, 'default_langcode')) {
+    $schema->addField($table, 'default_langcode', [
+      'type' => 'int',
+      'size' => 'tiny',
+      'not null' => TRUE,
+      'default' => 1,
+    ]);
+  }
 }
