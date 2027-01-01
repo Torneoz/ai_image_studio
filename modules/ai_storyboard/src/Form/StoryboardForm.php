@@ -716,7 +716,9 @@ final class StoryboardForm extends FormBase {
   public function openTranslation(array &$form, FormStateInterface $form_state): void {
     $id = (int) $form_state->get('storyboard_id');
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
-    $langcode = (string) $form_state->getValue('translation_language');
+    // The selector is nested in the entity_actions container, so retrieve its
+    // submitted value using the full Form API parents path.
+    $langcode = (string) $form_state->getValue(['entity_actions', 'translation_language']);
     if (!$board || !$langcode || !$this->languageManager->getLanguage($langcode)) {
       $this->messenger()->addError($this->t('That project language is no longer available.'));
       $form_state->setRebuild();
