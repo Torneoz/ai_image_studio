@@ -542,13 +542,59 @@ function ai_image_studio_entity_type_alter(array &$entity_types): void {
  * Make the stored content fields on AIIS entities available for translation.
  */
 function ai_image_studio_entity_base_field_info_alter(array &$fields, EntityTypeInterface $entity_type): void {
-  if (!preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type->id())) {
+  $translatable_fields = ai_image_studio_translatable_entity_fields();
+  $entity_type_id = $entity_type->id();
+  if (!isset($translatable_fields[$entity_type_id])) {
     return;
   }
   foreach ($fields as $name => $field) {
     if (in_array($name, ['id', 'uuid', 'revision_id', 'langcode', 'created', 'changed'], TRUE)) {
       continue;
     }
-    $field->setTranslatable(TRUE);
+    $field->setTranslatable(in_array($name, $translatable_fields[$entity_type_id], TRUE));
   }
+}
+
+/**
+ * Lists the AIIS fields that vary by language.
+ *
+ * Fields omitted here remain shared across translations. This keeps workflow
+ * state, provider settings, references, and generated assets common to the
+ * entity while allowing editorial copy to vary by language.
+ *
+ * @return array<string, string[]>
+ *   Entity type IDs mapped to translatable base field names.
+ */
+function ai_image_studio_translatable_entity_fields(): array {
+  return [
+    'ai_image_studio_session' => ['title'],
+    'ai_image_studio_turn' => ['prompt'],
+    'ai_storyboard' => [
+      'title', 'script', 'creative_brief', 'after_prompt', 'continuity_bible',
+      'character_bible', 'visual_style', 'video_prompt', 'audio_prompt',
+      'default_thumbnail_prompt',
+    ],
+    'ai_storyboard_script' => [
+      'title', 'brief', 'source_text', 'instruction', 'script_text',
+      'narration_text', 'narration_instruction',
+    ],
+    'ai_storyboard_character' => ['title', 'bible', 'voice'],
+    'ai_storyboard_location' => ['title', 'bible'],
+    'ai_storyboard_cast' => [
+      'title', 'bible_snapshot', 'voice_snapshot', 'overrides',
+    ],
+    'ai_storyboard_scene' => [
+      'bible_snapshot', 'voice_snapshot', 'overrides', 'script_excerpt',
+      'conditions', 'action', 'character_states',
+    ],
+    'ai_storyboard_shot' => [
+      'title', 'action', 'dialogue', 'characters_present', 'audio', 'shot_size',
+      'camera_angle', 'camera_move', 'lens', 'lighting', 'image_prompt',
+      'continuity_notes',
+    ],
+    'ai_narration_project' => ['title', 'voice_instructions'],
+    'ai_narration_chapter' => ['title', 'text'],
+    'ai_narration_edition' => ['title'],
+    'ai_narration_promo' => ['title', 'text'],
+  ];
 }

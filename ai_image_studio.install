@@ -812,39 +812,65 @@ function ai_image_studio_update_10029(): string {
  * resumable for sites with larger tables.
  */
 function ai_image_studio_update_10030(array &$sandbox): string {
+  return ai_image_studio_update_translation_storage($sandbox, 'translation_entity_types');
+}
+
+/**
+ * Applies per-field translation defaults to installations updated earlier.
+ */
+function ai_image_studio_update_10031(array &$sandbox): string {
+  return ai_image_studio_update_translation_storage($sandbox, 'translation_field_types');
+}
+
+/**
+ * Runs a resumable storage migration for AIIS translation definitions.
+ *
+ * @param array $sandbox
+ *   Update API batch sandbox.
+ * @param string $sandbox_key
+ *   A unique key for this update's progress data.
+ *
+ * @return string
+ *   Update description.
+ */
+function ai_image_studio_update_translation_storage(array &$sandbox, string $sandbox_key): string {
   $entity_type_manager = \Drupal::entityTypeManager();
   $update_manager = \Drupal::entityDefinitionUpdateManager();
-  if (!isset($sandbox['translation_entity_types'])) {
-    $sandbox['translation_entity_types'] = [];
+  if (!isset($sandbox[$sandbox_key])) {
+    $sandbox[$sandbox_key] = [];
+    $change_list = $update_manager->getChangeList();
     foreach ($entity_type_manager->getDefinitions() as $entity_type_id => $entity_type) {
-      if (preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type_id)) {
-        $sandbox['translation_entity_types'][] = $entity_type_id;
+      if (preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type_id)
+        && !empty($change_list[$entity_type_id])) {
+        $sandbox[$sandbox_key][] = $entity_type_id;
       }
     }
-    $sandbox['translation_entity_index'] = 0;
-    $sandbox['translation_entity_storage'] = [];
+    $sandbox[$sandbox_key . '_index'] = 0;
+    $sandbox[$sandbox_key . '_storage'] = [];
   }
 
-  $entity_type_ids = $sandbox['translation_entity_types'];
+  $entity_type_ids = $sandbox[$sandbox_key];
   $total = count($entity_type_ids);
-  if ($total === 0 || $sandbox['translation_entity_index'] >= $total) {
+  $index_key = $sandbox_key . '_index';
+  $storage_key = $sandbox_key . '_storage';
+  if ($total === 0 || $sandbox[$index_key] >= $total) {
     $sandbox['#finished'] = 1;
-    return 'Migrated AIIS entity storage for translations.';
+    return 'AIIS translation storage is up to date.';
   }
 
-  $entity_type_id = $entity_type_ids[$sandbox['translation_entity_index']];
+  $entity_type_id = $entity_type_ids[$sandbox[$index_key]];
   $entity_type = $entity_type_manager->getDefinition($entity_type_id);
   $storage_definitions = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions($entity_type_id);
-  $entity_sandbox = &$sandbox['translation_entity_storage'][$entity_type_id];
+  $entity_sandbox = &$sandbox[$storage_key][$entity_type_id];
   $update_manager->updateFieldableEntityType($entity_type, $storage_definitions, $entity_sandbox);
   $entity_finished = $entity_sandbox['#finished'] ?? 1;
   if ($entity_finished >= 1) {
-    $sandbox['translation_entity_index']++;
+    $sandbox[$index_key]++;
   }
   $in_progress = $entity_finished < 1 ? $entity_finished : 0;
-  $sandbox['#finished'] = min(0.99, ($sandbox['translation_entity_index'] + $in_progress) / $total);
-  if ($sandbox['translation_entity_index'] >= $total) {
+  $sandbox['#finished'] = min(0.99, ($sandbox[$index_key] + $in_progress) / $total);
+  if ($sandbox[$index_key] >= $total) {
     $sandbox['#finished'] = 1;
   }
-  return 'Migrating existing AIIS entity storage to support translations.';
+  return 'Migrating existing AIIS entity storage for translation fields.';
 }
