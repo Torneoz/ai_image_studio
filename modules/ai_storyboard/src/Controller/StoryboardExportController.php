@@ -398,8 +398,11 @@ final class StoryboardExportController extends ControllerBase {
           $state['index']++;
           $state['offset'] = 0;
         }
-        $context['finished'] = ($i + min(1, ($offset + $length) / $frame['duration'])) / ($count + 1);
         $elapsed = array_sum(array_column(array_slice($state['frames'], 0, $i), 'duration')) + $offset + $length;
+        $hasTransitions = $state['transition'] !== 'none' && count($state['frames']) > 1;
+        $renderWeight = $hasTransitions ? 0.70 : 0.90;
+        $renderDuration = max(0.01, (float) $state['render_duration']);
+        $context['finished'] = min($renderWeight, $renderWeight * $elapsed / $renderDuration);
         $formatTime = static function (float $seconds): string {
           $seconds = (int) floor($seconds);
           return sprintf('%02d:%02d', intdiv($seconds, 60), $seconds % 60);
@@ -480,7 +483,7 @@ final class StoryboardExportController extends ControllerBase {
           }
 
           $state['transition_piece_index']++;
-          $context['finished'] = min(0.985, 0.965 + (0.02 * $state['transition_piece_index'] / $frameCount));
+          $context['finished'] = min(0.90, 0.70 + (0.20 * $state['transition_piece_index'] / $frameCount));
           $context['message'] = t('Preparing shot @i of @count', ['@i' => $pieceIndex + 1, '@count' => $frameCount]);
           return;
         }
@@ -540,7 +543,7 @@ final class StoryboardExportController extends ControllerBase {
           array_push($cmd, '-map', $subtitleInput, '-c:s', 'mov_text', '-metadata:s:s:0', 'handler_name=Subtitles', '-disposition:s:0', 'default');
         }
       }
-      $context['finished'] = 0.99;
+      $context['finished'] = 0.95;
       $context['message'] = t('Finalizing MP4');
       array_push($cmd, '-t', (string) $state['duration'], '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', 'result.mp4');
       // Allow the final mux and fast-start relocation to finish on long videos.
