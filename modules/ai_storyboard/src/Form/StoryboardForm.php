@@ -174,7 +174,17 @@ final class StoryboardForm extends FormBase {
       '#title' => $this->t('YouTube Reference URL'),
       '#default_value' => $ai_storyboard?->get('youtube_reference_url')->value,
       '#description' => $this->t('Optional YouTube video to use as a project reference.'),
+      '#ajax' => [
+        'callback' => '::youtubeVideoPreviewAjax',
+        'event' => 'change',
+        'wrapper' => 'ai-storyboard-youtube-video-preview',
+      ],
+      '#limit_validation_errors' => [],
     ];
+    $youtube_reference_url = (string) ($form_state->getValue(['youtube_reference', 'youtube_reference_url'])
+      ?? $ai_storyboard?->get('youtube_reference_url')->value
+      ?? '');
+    $form['youtube_reference']['youtube_video_preview'] = $this->buildYoutubeVideoPreview($youtube_reference_url);
     $youtube_key = \Drupal::service('key.repository')->getKey('youtube_api');
     $youtube_key_available = $youtube_key && trim((string) $youtube_key->getKeyValue()) !== '';
     $gemini_key = \Drupal::service('key.repository')->getKey('google_gemini_api_key');
@@ -778,6 +788,76 @@ final class StoryboardForm extends FormBase {
     if (in_array($status['status'] ?? '', ['queued', 'processing'], TRUE)) {
       $form_state->setErrorByName('script', $this->t('Wait for the active script breakdown to finish before saving changes.'));
     }
+  }
+
+  /** AJAX callback that refreshes the embedded YouTube reference player. */
+  public function youtubeVideoPreviewAjax(array &$form, FormStateInterface $form_state): array {
+    return $form['youtube_reference']['youtube_video_preview'];
+  }
+
+  /** Builds the preview container for a valid YouTube reference URL. */
+  private function buildYoutubeVideoPreview(string $url): array {
+    $video_id = $this->youtubeVideoId($url);
+    $preview = [
+      '#type' => 'container',
+      '#attributes' => [
+        'id' => 'ai-storyboard-youtube-video-preview',
+        'class' => ['ai-storyboard-youtube-preview'],
+      ],
+    ];
+    if ($video_id === NULL) {
+      $preview['empty'] = [
+        '#type' => 'item',
+        '#markup' => $this->t('Enter a YouTube video URL to preview it here.'),
+        '#attributes' => ['class' => ['description']],
+      ];
+      return $preview;
+    }
+
+    // The ID is restricted to YouTube's URL-safe identifier characters before
+    // it is inserted into this fixed privacy-enhanced embed URL.
+    $preview['player'] = [
+      '#type' => 'inline_template',
+      '#template' => '<iframe src="https://www.youtube-nocookie.com/embed/{{ video_id }}" title="{{ title }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>',
+      '#context' => [
+        'video_id' => $video_id,
+        'title' => (string) $this->t('YouTube reference video'),
+      ],
+    ];
+    return $preview;
+  }
+
+  /** Extracts a video ID from supported YouTube URL forms. */
+  private function youtubeVideoId(string $url): ?string {
+    $parts = parse_url(trim($url));
+    if (!is_array($parts) || empty($parts['host'])) {
+      return NULL;
+    }
+    $host = strtolower((string) $parts['host']);
+    $is_youtube = $host === 'youtu.be'
+      || $host === 'youtube.com'
+      || str_ends_with($host, '.youtube.com')
+      || $host === 'youtube-nocookie.com'
+      || str_ends_with($host, '.youtube-nocookie.com');
+    if (!$is_youtube) {
+      return NULL;
+    }
+
+    $video_id = NULL;
+    if ($host === 'youtu.be') {
+      $video_id = trim((string) ($parts['path'] ?? ''), '/');
+    }
+    else {
+      parse_str((string) ($parts['query'] ?? ''), $query);
+      $video_id = $query['v'] ?? NULL;
+      if (!$video_id && preg_match('~^/(?:embed|shorts|live)/([^/?]+)~', (string) ($parts['path'] ?? ''), $matches)) {
+        $video_id = $matches[1];
+      }
+    }
+
+    return is_string($video_id) && preg_match('/^[A-Za-z0-9_-]{6,32}$/', $video_id)
+      ? $video_id
+      : NULL;
   }
 
   /** Transcribes a YouTube video and replaces the saved project script. */

@@ -293,6 +293,20 @@
   background: #101114;
 }
 
+.ai-storyboard-youtube-preview {
+  width: min(100%, 48rem);
+  margin-block: 1rem 1.5rem;
+}
+
+.ai-storyboard-youtube-preview iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: .5rem;
+  background: #101114;
+}
+
 @media (max-width: 760px) {
   .ai-storyboard-shot__media {
     grid-template-columns: 1fr;
