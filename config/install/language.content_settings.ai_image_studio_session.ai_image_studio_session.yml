@@ -1,0 +1,13 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - content_translation
+third_party_settings:
+  content_translation:
+    enabled: true
+id: ai_image_studio_session.ai_image_studio_session
+target_entity_type_id: ai_image_studio_session
+target_bundle: ai_image_studio_session
+default_langcode: site_default
+language_alterable: true

@@ -777,3 +777,28 @@ function ai_image_studio_update_10028(): void {
     'main_menu_expanded' => FALSE,
   ])->save(TRUE);
 }
+
+/**
+ * Enables content translation for every installed AIIS content entity type.
+ */
+function ai_image_studio_update_10029(): string {
+  $entity_types = \Drupal::entityTypeManager()->getDefinitions();
+  foreach ($entity_types as $entity_type_id => $entity_type) {
+    if (!preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type_id)) {
+      continue;
+    }
+    $config = \Drupal::configFactory()->getEditable('language.content_settings.' . $entity_type_id . '.' . $entity_type_id);
+    $config
+      ->set('langcode', 'en')
+      ->set('status', TRUE)
+      ->set('dependencies.module', ['content_translation'])
+      ->set('third_party_settings.content_translation.enabled', TRUE)
+      ->set('id', $entity_type_id . '.' . $entity_type_id)
+      ->set('target_entity_type_id', $entity_type_id)
+      ->set('target_bundle', $entity_type_id)
+      ->set('default_langcode', 'site_default')
+      ->set('language_alterable', TRUE)
+      ->save();
+  }
+  return 'Enabled Content Translation for installed AI Image Studio, Storyboard, and Narration entities.';
+}

@@ -1,0 +1,13 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - content_translation
+third_party_settings:
+  content_translation:
+    enabled: true
+id: ai_storyboard_cast.ai_storyboard_cast
+target_entity_type_id: ai_storyboard_cast
+target_bundle: ai_storyboard_cast
+default_langcode: site_default
+language_alterable: true
