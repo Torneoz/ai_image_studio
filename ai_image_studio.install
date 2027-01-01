@@ -861,6 +861,9 @@ function ai_image_studio_update_translation_storage(array &$sandbox, string $san
   $entity_type_id = $entity_type_ids[$sandbox[$index_key]];
   $entity_type = $entity_type_manager->getDefinition($entity_type_id);
   $storage_definitions = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions($entity_type_id);
+  if (!isset($sandbox[$storage_key][$entity_type_id]) || !is_array($sandbox[$storage_key][$entity_type_id])) {
+    $sandbox[$storage_key][$entity_type_id] = [];
+  }
   $entity_sandbox = &$sandbox[$storage_key][$entity_type_id];
   $update_manager->updateFieldableEntityType($entity_type, $storage_definitions, $entity_sandbox);
   $entity_finished = $entity_sandbox['#finished'] ?? 1;
