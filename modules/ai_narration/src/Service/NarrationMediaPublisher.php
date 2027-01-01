@@ -31,6 +31,7 @@ final class NarrationMediaPublisher {
     string $languageCode = '',
     ?string $filenameName = NULL,
   ): MediaInterface {
+    $languageCode = $this->normalizeLanguageCode($languageCode);
     $type = $this->entityTypeManager->getStorage('media_type')->load('audio');
     if ($type === NULL || $type->getSource()->getPluginId() !== 'audio_file') {
       throw new \RuntimeException('An Audio media type is required to save narration to the Media Library.');
@@ -42,7 +43,7 @@ final class NarrationMediaPublisher {
     $this->renameAudioFile($file, $filenameName ?: $title, $languageCode);
     $media = $this->entityTypeManager->getStorage('media')->create([
       'bundle' => 'audio',
-      'name' => $title,
+      'name' => rtrim($title) . ': ' . strtoupper($languageCode),
       $sourceField => ['target_id' => $file->id()],
     ]);
     $media->save();
@@ -56,11 +57,6 @@ final class NarrationMediaPublisher {
     $slug = strtolower($this->transliteration->transliterate($name, 'en', '-'));
     $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', $slug), '-');
     $slug = mb_substr($slug !== '' ? $slug : 'narration', 0, 120);
-    $languageCode = strtolower(str_replace('_', '-', trim($languageCode)));
-    $languageCode = trim((string) preg_replace('/[^a-z0-9-]+/', '', $languageCode), '-');
-    if ($languageCode === '' || in_array($languageCode, ['auto', 'auto-detect', 'undetermined'], TRUE)) {
-      $languageCode = 'und';
-    }
     $extension = pathinfo($file->getFilename(), PATHINFO_EXTENSION);
     $filename = $slug . '_' . $languageCode . ($extension !== '' ? '.' . $extension : '');
     $source = $file->getFileUri();
@@ -71,6 +67,17 @@ final class NarrationMediaPublisher {
     }
     $file->setFilename(basename($destination));
     $file->save();
+  }
+
+  /**
+   * Normalizes a provider language setting to a filename-safe code.
+   */
+  private function normalizeLanguageCode(string $languageCode): string {
+    $languageCode = strtolower(str_replace('_', '-', trim($languageCode)));
+    $languageCode = trim((string) preg_replace('/[^a-z0-9-]+/', '', $languageCode), '-');
+    return $languageCode === '' || in_array($languageCode, ['auto', 'auto-detect', 'undetermined'], TRUE)
+      ? 'und'
+      : $languageCode;
   }
 
 }
