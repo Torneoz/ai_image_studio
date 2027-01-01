@@ -72,6 +72,31 @@ final class NarrativeContext {
         $cast[$member->id()] = $member;
       }
     }
+    // Project Character Cards are not automatically attached to every Scene.
+    // Resolve explicit visible-character names against the project cast so
+    // their descriptions and pinned portraits reach keyframe generation even
+    // when scene.cast_ids is empty. If no visible list was supplied, use names
+    // explicitly present in the shot's visual description as a fallback.
+    $project_cast = $this->entityTypeManager->getStorage('ai_storyboard_cast')->loadByProperties([
+      'storyboard_id' => $shot->get('storyboard_id')->target_id,
+    ]);
+    $visual_text = mb_strtolower(implode(' ', [
+      (string) $shot->label(),
+      (string) $shot->get('action')->value,
+      (string) $shot->get('image_prompt')->value,
+    ]));
+    foreach ($project_cast as $member) {
+      $name = trim((string) $member->label());
+      if ($name === '') {
+        continue;
+      }
+      $matches_visible_list = isset($visible_names[mb_strtolower($name)]);
+      $matches_visual_prompt = !$visible_names
+        && preg_match('/(?<![\\pL\\pN])' . preg_quote(mb_strtolower($name), '/') . '(?![\\pL\\pN])/u', $visual_text);
+      if ($matches_visible_list || $matches_visual_prompt) {
+        $cast[$member->id()] = $member;
+      }
+    }
     $speaker = $shot->get('speaker_id')->entity;
     if ($speaker && $speaker->get('storyboard_id')->target_id == $shot->get('storyboard_id')->target_id && (!$visible_names || isset($visible_names[mb_strtolower($speaker->label())]))) {
       $cast[$speaker->id()] = $speaker;

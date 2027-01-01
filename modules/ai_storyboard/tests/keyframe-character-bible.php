@@ -18,5 +18,10 @@ foreach (["'CHARACTER CARD: '", "'CHARACTER CARD DESCRIPTION'", "'CHARACTER CARD
     throw new RuntimeException('Shot Character Cards must contribute their pinned description and project overrides.');
   }
 }
+if (!str_contains($narrative, "getStorage('ai_storyboard_cast')->loadByProperties")
+  || !str_contains($narrative, '$matches_visible_list = isset($visible_names[mb_strtolower($name)])')
+  || !str_contains($narrative, '$matches_visual_prompt = !$visible_names')) {
+  throw new RuntimeException('Project Character Cards must be resolved from the shot visible-character names.');
+}
 
 echo "Keyframe Character Card prompt smoke test passed.\n";
