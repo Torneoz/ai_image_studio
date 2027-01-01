@@ -85,13 +85,20 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
   public static function baseFieldDefinitions(EntityTypeInterface $entity_type): array {
     $fields = parent::baseFieldDefinitions($entity_type);
     $fields['skip_moderation'] = BaseFieldDefinition::create('boolean')->setLabel(new TranslatableMarkup('Skip provider moderation pre-check'))->setDefaultValue(FALSE);
-    $fields['title'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Title'))->setRequired(TRUE)->setSetting('max_length', 255);
+    $fields['title'] = BaseFieldDefinition::create('string')
+      ->setLabel(new TranslatableMarkup('Title'))
+      ->setRequired(TRUE)
+      ->setSetting('max_length', 255)
+      ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 0]);
     $fields['machine_name'] = BaseFieldDefinition::create('string')
       ->setLabel(new TranslatableMarkup('Machine name'))
       ->setSetting('max_length', 100)
       ->addConstraint('UniqueField');
     $fields['uid'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Owner'))->setSetting('target_type', 'user')->setDefaultValueCallback(static::class . '::getDefaultEntityOwner');
-    $fields['script'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Script'))->setRequired(TRUE);
+    $fields['script'] = BaseFieldDefinition::create('string_long')
+      ->setLabel(new TranslatableMarkup('Script'))
+      ->setRequired(TRUE)
+      ->setDisplayOptions('form', ['type' => 'string_textarea', 'weight' => 1]);
     $fields['script_entity_id'] = BaseFieldDefinition::create('entity_reference')
       ->setLabel(new TranslatableMarkup('ScriptWriter document'))
       ->setDescription(new TranslatableMarkup('The current saved ScriptWriter document used as this project’s script.'))
