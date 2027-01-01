@@ -259,7 +259,7 @@ final class StoryboardExportController extends ControllerBase {
     }
     batch_set([
       'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
-      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE, $transition, $audioSource]]],
+      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE, TRUE, $transition, $audioSource]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
     // The export itself uses only saved shot media and FFmpeg. Mark the
@@ -274,7 +274,7 @@ final class StoryboardExportController extends ControllerBase {
     return rtrim(\Drupal::service('file_system')->getTempDirectory(), '/') . '/ai-storyboard-render-' . $token;
   }
 
-  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeSubtitles, string $transition, string $audioSource, array &$context): void {
+  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeClipAudio, bool $includeSubtitles, string $transition, string $audioSource, array &$context): void {
     // A batch request may spend longer in FFmpeg than PHP's configured web
     // request limit. Each render step is bounded by its FFmpeg timeout, so do
     // not let the PHP execution limit kill the process first.
@@ -360,6 +360,9 @@ final class StoryboardExportController extends ControllerBase {
           'index' => 0, 'offset' => 0, 'parts' => 0, 'render_started' => microtime(TRUE),
         ];
         foreach ($frames as $frame) {
+          if (!$includeClipAudio) {
+            $frame['audio'] = FALSE;
+          }
           $frame['title'] = $frame['shot']->label();
           $frame['scene'] = $frame['shot']->get('scene_id')->entity?->label() ?: (string) $frame['shot']->get('scene_number')->value;
           unset($frame['shot'], $frame['file']);

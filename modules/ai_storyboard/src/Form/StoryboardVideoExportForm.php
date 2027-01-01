@@ -104,6 +104,12 @@ final class StoryboardVideoExportForm extends FormBase {
       '#disabled' => !$has_audio,
       '#description' => $this->t('Adds the selected Audio source to the rendered video soundtrack. Audio already present in generated clips is retained.'),
     ];
+    $form['settings']['include_clip_audio'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Include audio from video clips'),
+      '#default_value' => TRUE,
+      '#description' => $this->t('Keeps audio embedded in generated video clips. Uncheck to omit clip audio while retaining the selected Audio source, if enabled.'),
+    ];
     $form['settings']['include_subtitles'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Include generated subtitles as a soft subtitle track'),
@@ -242,6 +248,7 @@ final class StoryboardVideoExportForm extends FormBase {
       $duration = 'specific:' . (int) $form_state->get('specific_duration_seconds');
     }
     $include_audio = (bool) $form_state->getValue(['settings', 'include_audio']);
+    $include_clip_audio = (bool) $form_state->getValue(['settings', 'include_clip_audio']);
     $audio_source = (string) ($form_state->getValue(['settings', 'audio_source']) ?: 'project');
     $include_subtitles = (bool) $form_state->getValue(['settings', 'include_subtitles']);
     $transition = (string) $form_state->getValue(['settings', 'shot_transition']);
@@ -251,7 +258,7 @@ final class StoryboardVideoExportForm extends FormBase {
     $token = bin2hex(random_bytes(16));
     batch_set([
       'title' => $this->t('Rendering storyboard MP4'),
-      'operations' => [[StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_subtitles, $transition, $audio_source]]],
+      'operations' => [[StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_clip_audio, $include_subtitles, $transition, $audio_source]]],
       'finished' => [StoryboardExportController::class, 'renderFinished'],
     ]);
     $redirect = Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $id]);
