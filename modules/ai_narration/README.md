@@ -11,10 +11,10 @@ and provider transport behavior in the provider modules where they belong.
 `NarrationGenerator` is the reusable application boundary: it validates the
 selected provider/voice, invokes the operation, checks that audio was returned,
 and persists a managed permanent file in `public://ai-narration`. Chapter
-generation is queued after the browser response, and the edit screen refreshes
-while the worker reports progress. The worker extends PHP execution to 900
-seconds for provider requests and processes each chapter's sentence-aligned
-parts before assembling the final result.
+generation uses Drupal's Batch API, like Storyboard MP4 rendering. It processes
+one sentence-aligned segment per batch step, reports segment progress in the
+batch screen, then assembles the final result. Each provider request can use up
+to 900 seconds of PHP execution time, subject to hosting and proxy limits.
 
 Narration projects own a voice selection and an explicit per-request character
 limit. Chapters are ordered records belonging to a project and retain their

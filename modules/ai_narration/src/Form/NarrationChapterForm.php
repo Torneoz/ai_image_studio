@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\ai_narration\Form;
 
+use Drupal\ai_narration\Batch\NarrationChapterBatch;
 use Drupal\ai_narration\Service\NarrationDurationInspector;
 use Drupal\ai_narration\Service\NarrationGenerator;
 use Drupal\ai_narration\Service\NarrationMediaPublisher;
@@ -220,7 +221,7 @@ final class NarrationChapterForm extends ContentEntityForm {
         '#type' => 'submit',
         '#value' => $this->t('Generate narration'),
         '#weight' => 89,
-        '#submit' => ['::submitForm', '::save', '::queueNarrationGeneration'],
+        '#submit' => ['::submitForm', '::save', '::startNarrationBatch'],
       ];
       if ($generationActive) {
         $form['generate_narration']['#access'] = FALSE;
@@ -688,10 +689,8 @@ final class NarrationChapterForm extends ContentEntityForm {
     }
   }
 
-  /**
-   * Queues chapter generation after saving the current text and settings.
-   */
-  public function queueNarrationGeneration(array &$form, FormStateInterface $form_state): void {
+  /** Starts sentence-aligned chapter generation as a Drupal batch. */
+  public function startNarrationBatch(array &$form, FormStateInterface $form_state): void {
     $chapter = $this->entity;
     $form_state->setRedirect('entity.ai_narration_chapter.edit_form', [
       'ai_narration_chapter' => $chapter->id(),
@@ -739,24 +738,33 @@ final class NarrationChapterForm extends ContentEntityForm {
     $chapter->set('status', 'queued');
     $chapter->set('error_message', '');
     $chapter->save();
-    $message = (string) $this->t('Queued @count sentence-aligned parts. This page refreshes automatically.', ['@count' => count($chunks)]);
     \Drupal::keyValue('ai_narration.chapter_generation')->set((int) $chapter->id(), [
       'status' => 'queued',
-      'message' => $message,
+      'message' => (string) $this->t('Starting sentence-aligned narration batch.'),
       'current' => 0,
       'total' => count($chunks),
+      'active_part' => 0,
       'queued_at' => $this->time->getRequestTime(),
     ]);
-    \Drupal::queue('ai_narration_chapter_generation')->createItem([
-      'chapter_id' => (int) $chapter->id(),
-      'input_characters' => mb_strlen($text),
-      'chunks' => $chunks,
-      'model' => $model,
-      'voice' => $voice,
-      'format' => $format,
-      'parameters' => $parameters,
+    batch_set([
+      'title' => $this->t('Generating narration for @title', ['@title' => $chapter->label()]),
+      'operations' => [[NarrationChapterBatch::class . '::generateStep', [
+        (int) $chapter->id(),
+        $chunks,
+        [
+          'input_characters' => mb_strlen($text),
+          'model' => $model,
+          'voice' => $voice,
+          'format' => $format,
+          'parameters' => $parameters,
+        ],
+      ]]],
+      'finished' => [NarrationChapterBatch::class, 'finished'],
     ]);
-    $this->messenger()->addStatus($this->t('Narration generation queued. The result will appear here when processing completes.'));
+    $redirect = Url::fromRoute('entity.ai_narration_chapter.edit_form', [
+      'ai_narration_chapter' => $chapter->id(),
+    ]);
+    $form_state->setResponse(batch_process($redirect));
   }
 
   public function ajaxGenerate(array &$form, FormStateInterface $form_state): AjaxResponse {
