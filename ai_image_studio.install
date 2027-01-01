@@ -782,6 +782,7 @@ function ai_image_studio_update_10028(): void {
  * Enables content translation for every installed AIIS content entity type.
  */
 function ai_image_studio_update_10029(): string {
+  \Drupal::service('module_installer')->install(['content_translation']);
   $entity_types = \Drupal::entityTypeManager()->getDefinitions();
   foreach ($entity_types as $entity_type_id => $entity_type) {
     if (!preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type_id)) {
@@ -801,4 +802,49 @@ function ai_image_studio_update_10029(): string {
       ->save();
   }
   return 'Enabled Content Translation for installed AI Image Studio, Storyboard, and Narration entities.';
+}
+
+/**
+ * Migrates installed AIIS entity storage to support translations.
+ *
+ * Drupal needs a sandboxed storage migration when existing content fields
+ * become translatable. Process one entity type at a time to keep the update
+ * resumable for sites with larger tables.
+ */
+function ai_image_studio_update_10030(array &$sandbox): string {
+  $entity_type_manager = \Drupal::entityTypeManager();
+  $update_manager = \Drupal::entityDefinitionUpdateManager();
+  if (!isset($sandbox['translation_entity_types'])) {
+    $sandbox['translation_entity_types'] = [];
+    foreach ($entity_type_manager->getDefinitions() as $entity_type_id => $entity_type) {
+      if (preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type_id)) {
+        $sandbox['translation_entity_types'][] = $entity_type_id;
+      }
+    }
+    $sandbox['translation_entity_index'] = 0;
+    $sandbox['translation_entity_storage'] = [];
+  }
+
+  $entity_type_ids = $sandbox['translation_entity_types'];
+  $total = count($entity_type_ids);
+  if ($total === 0 || $sandbox['translation_entity_index'] >= $total) {
+    $sandbox['#finished'] = 1;
+    return 'Migrated AIIS entity storage for translations.';
+  }
+
+  $entity_type_id = $entity_type_ids[$sandbox['translation_entity_index']];
+  $entity_type = $entity_type_manager->getDefinition($entity_type_id);
+  $storage_definitions = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions($entity_type_id);
+  $entity_sandbox = &$sandbox['translation_entity_storage'][$entity_type_id];
+  $update_manager->updateFieldableEntityType($entity_type, $storage_definitions, $entity_sandbox);
+  $entity_finished = $entity_sandbox['#finished'] ?? 1;
+  if ($entity_finished >= 1) {
+    $sandbox['translation_entity_index']++;
+  }
+  $in_progress = $entity_finished < 1 ? $entity_finished : 0;
+  $sandbox['#finished'] = min(0.99, ($sandbox['translation_entity_index'] + $in_progress) / $total);
+  if ($sandbox['translation_entity_index'] >= $total) {
+    $sandbox['#finished'] = 1;
+  }
+  return 'Migrating existing AIIS entity storage to support translations.';
 }
