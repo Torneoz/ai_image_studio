@@ -14,6 +14,7 @@ use Drupal\Core\Render\Markup;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Drupal\content_translation\ContentTranslationManagerInterface;
@@ -32,6 +33,7 @@ final class StoryboardForm extends FormBase {
     protected FileUrlGeneratorInterface $fileUrlGenerator,
     protected YouTubeTranscriptExtractor $youtubeTranscriptExtractor,
     protected ContentTranslationManagerInterface $contentTranslationManager,
+    protected LanguageManagerInterface $languageManager,
   ) {}
 
   /**
@@ -45,6 +47,7 @@ final class StoryboardForm extends FormBase {
       $container->get('file_url_generator'),
       $container->get('ai_storyboard.youtube_transcript'),
       $container->get('content_translation.manager'),
+      $container->get('language_manager'),
     );
   }
 
@@ -107,16 +110,23 @@ final class StoryboardForm extends FormBase {
       }
       if ($this->contentTranslationManager->isEnabled('ai_storyboard')) {
         $source_langcode = $ai_storyboard->getUntranslated()->language()->getId();
-        $languages = $ai_storyboard->getTranslationLanguages();
+        $available_translations = $ai_storyboard->getTranslationLanguages();
         $translation_handler = $this->entityTypeManager->getHandler('ai_storyboard', 'translation');
         $options = [];
-        foreach ($languages as $langcode => $language) {
-          if ($langcode !== $source_langcode && !$translation_handler->getTranslationAccess($ai_storyboard, 'update')->isAllowed()) {
+        foreach ($this->languageManager->getLanguages() as $langcode => $language) {
+          $has_translation = isset($available_translations[$langcode]);
+          $operation = $has_translation ? 'update' : 'create';
+          if ($langcode !== $source_langcode && !$translation_handler->getTranslationAccess($ai_storyboard, $operation)->isAllowed()) {
             continue;
           }
-          $options[$langcode] = $langcode === $source_langcode
-            ? $this->t('@language (Source)', ['@language' => $language->getName()])
-            : $language->getName();
+          if ($langcode === $source_langcode) {
+            $options[$langcode] = $this->t('@language (Source)', ['@language' => $language->getName()]);
+          }
+          else {
+            $options[$langcode] = $has_translation
+              ? $this->t('@language (Translation available)', ['@language' => $language->getName()])
+              : $this->t('@language (Not created)', ['@language' => $language->getName()]);
+          }
         }
         $form['entity_actions']['translation_language'] = [
           '#type' => 'select',
@@ -125,6 +135,7 @@ final class StoryboardForm extends FormBase {
           '#options' => $options,
           '#default_value' => $ai_storyboard->language()->getId(),
           '#attributes' => ['aria-label' => $this->t('Project translation')],
+          '#description' => $this->t('Choose a language to open its translation or create one.'),
         ];
         $form['entity_actions']['open_translation'] = [
           '#type' => 'submit',
@@ -706,8 +717,8 @@ final class StoryboardForm extends FormBase {
     $id = (int) $form_state->get('storyboard_id');
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
     $langcode = (string) $form_state->getValue('translation_language');
-    if (!$board || !$board->hasTranslation($langcode)) {
-      $this->messenger()->addError($this->t('That project translation is no longer available.'));
+    if (!$board || !$langcode || !$this->languageManager->getLanguage($langcode)) {
+      $this->messenger()->addError($this->t('That project language is no longer available.'));
       $form_state->setRebuild();
       return;
     }
@@ -716,16 +727,27 @@ final class StoryboardForm extends FormBase {
       $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $id]);
       return;
     }
+    $has_translation = $board->hasTranslation($langcode);
     $translation_handler = $this->entityTypeManager->getHandler('ai_storyboard', 'translation');
-    if (!$translation_handler->getTranslationAccess($board, 'update')->isAllowed()) {
-      $this->messenger()->addError($this->t('You do not have permission to edit this project translation.'));
+    $operation = $has_translation ? 'update' : 'create';
+    if (!$translation_handler->getTranslationAccess($board, $operation)->isAllowed()) {
+      $this->messenger()->addError($this->t('You do not have permission to manage this project language.'));
       $form_state->setRebuild();
       return;
     }
-    $form_state->setRedirect('entity.ai_storyboard.content_translation_edit', [
-      'ai_storyboard' => $id,
-      'language' => $langcode,
-    ]);
+    if ($has_translation) {
+      $form_state->setRedirect('entity.ai_storyboard.content_translation_edit', [
+        'ai_storyboard' => $id,
+        'language' => $langcode,
+      ]);
+    }
+    else {
+      $form_state->setRedirect('entity.ai_storyboard.content_translation_add', [
+        'ai_storyboard' => $id,
+        'source' => $source_langcode,
+        'target' => $langcode,
+      ], ['language' => $this->languageManager->getLanguage($langcode)]);
+    }
   }
 
   /**
