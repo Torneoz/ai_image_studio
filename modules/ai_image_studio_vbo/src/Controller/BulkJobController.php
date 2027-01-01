@@ -132,8 +132,40 @@ final class BulkJobController extends ControllerBase {
     $query = $this->database->select('ai_image_studio_vbo_item', 'i');
     $query->leftJoin('ai_image_studio_turn', 't', 't.id = i.turn_id');
     $query->fields('i');
-    $query->addField('t', 'estimated_cost');
-    $query->addField('t', 'cost_source');
+    // Cost fields may be absent on older installations that have not applied
+    // the field-storage update yet, or may be in the entity data table after a
+    // translation storage migration. Keep the job page usable in either case.
+    $schema = $this->database->schema();
+    $turn_data_table = 'ai_image_studio_turn_field_data';
+    $data_alias = NULL;
+    $data_has_default_flag = $schema->tableExists($turn_data_table)
+      && $schema->fieldExists($turn_data_table, 'default_langcode');
+    $needs_data_join = FALSE;
+    foreach (['estimated_cost', 'cost_source'] as $field_name) {
+      if (!$schema->fieldExists('ai_image_studio_turn', $field_name)
+        && $schema->tableExists($turn_data_table)
+        && $schema->fieldExists($turn_data_table, $field_name)) {
+        $needs_data_join = TRUE;
+      }
+    }
+    if ($needs_data_join) {
+      $condition = 'td.id = i.turn_id';
+      if ($data_has_default_flag) {
+        $condition .= ' AND td.default_langcode = 1';
+      }
+      $data_alias = $query->leftJoin($turn_data_table, 'td', $condition);
+    }
+    foreach (['estimated_cost', 'cost_source'] as $field_name) {
+      if ($schema->fieldExists('ai_image_studio_turn', $field_name)) {
+        $query->addField('t', $field_name);
+      }
+      elseif ($data_alias && $schema->fieldExists($turn_data_table, $field_name)) {
+        $query->addField($data_alias, $field_name);
+      }
+      else {
+        $query->addExpression('NULL', $field_name);
+      }
+    }
     $items = $query
       ->condition('job_id', $job_id)
       ->orderBy('id')
