@@ -530,3 +530,19 @@ function ai_storyboard_update_10027(): string {
   }
   return 'Added the default thumbnail Media field and generation prompt to storyboard projects.';
 }
+
+/** Adds a Media Library source/reference image to shared Characters. */
+function ai_storyboard_update_10028(): string {
+  $updates = \Drupal::entityDefinitionUpdateManager();
+  if (!$updates->getFieldStorageDefinition('reference_media', 'ai_storyboard_character')) {
+    $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard_character');
+    $field = \Drupal\ai_storyboard\Entity\NarrativeEntity::baseFieldDefinitions($type)['reference_media'];
+    $updates->installFieldStorageDefinition(
+      'reference_media',
+      'ai_storyboard_character',
+      'ai_storyboard_character',
+      $field,
+    );
+  }
+  return 'Added the Character source/reference image Media field.';
+}

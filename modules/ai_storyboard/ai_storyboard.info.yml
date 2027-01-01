@@ -10,6 +10,7 @@ dependencies:
   - ai_image_studio:ai_image_studio
   - ai_image_studio:ai_image_studio_vbo
   - drupal:file
+  - drupal:media_library
   - key:key
   - drupal:user
   - drupal:views

@@ -33,6 +33,16 @@ abstract class NarrativeEntity extends ContentEntityBase {
       }
       $fields['voice'] = self::text('Voice description');
       if ($id === 'ai_storyboard_character') {
+        $media_bundle = (string) (\Drupal::config('ai_image_studio.settings')->get('media_bundle') ?: 'image');
+        $fields['reference_media'] = BaseFieldDefinition::create('entity_reference')
+          ->setLabel(new TranslatableMarkup('Source/reference image'))
+          ->setDescription(new TranslatableMarkup('Select an image Media item to use as a visual reference for this Character.'))
+          ->setSetting('target_type', 'media')
+          ->setSetting('handler', 'default:media')
+          ->setSetting('handler_settings', ['target_bundles' => [$media_bundle => $media_bundle]])
+          ->setDisplayOptions('form', ['type' => 'media_library_widget', 'weight' => 8])
+          ->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_entity_view', 'weight' => 8])
+          ->setDisplayConfigurable('view', TRUE);
         $fields['voice_model'] = BaseFieldDefinition::create('string')
           ->setLabel(new TranslatableMarkup('Rendered voice provider/model'))
           ->setSetting('max_length', 383)
@@ -140,7 +150,15 @@ abstract class NarrativeEntity extends ContentEntityBase {
     if ($this->hasField('voice_model')) {
       $this->set('voice_model', $source && $source->hasField('voice_model') ? $source->get('voice_model')->value : '');
     }
-    $this->set('reference_snapshot', array_map(static fn(array $item): array => ['target_id' => $item['target_id']], $source?->get('references')->getValue() ?? []));
+    $reference_ids = array_map(static fn(array $item): int => (int) $item['target_id'], $source?->get('references')->getValue() ?? []);
+    if ($source && $source->hasField('reference_media') && ($media = $source->get('reference_media')->entity)) {
+      $source_field = (string) ($media->getSource()->getConfiguration()['source_field'] ?? '');
+      if ($source_field !== '' && $media->hasField($source_field) && ($file = $media->get($source_field)->entity)) {
+        $reference_ids[] = (int) $file->id();
+      }
+    }
+    $reference_ids = array_values(array_unique(array_filter($reference_ids)));
+    $this->set('reference_snapshot', array_map(static fn(int $target_id): array => ['target_id' => $target_id], $reference_ids));
   }
 
   /**
