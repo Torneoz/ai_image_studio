@@ -532,6 +532,10 @@ function ai_image_studio_entity_type_alter(array &$entity_types): void {
     $entity_keys = $entity_type->get('entity_keys');
     $entity_keys['langcode'] = 'langcode';
     $entity_type->set('entity_keys', $entity_keys);
+    $entity_type->set('data_table', $entity_type_id . '_field_data');
+    if ($entity_type->isRevisionable()) {
+      $entity_type->set('revision_data_table', $entity_type_id . '_field_revision');
+    }
     $entity_type->set('translatable', TRUE);
   }
 }
