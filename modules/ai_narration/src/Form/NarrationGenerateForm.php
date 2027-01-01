@@ -301,6 +301,9 @@ final class NarrationGenerateForm extends FormBase {
         '#tag' => 'h2',
         '#value' => $this->t('Narration generated'),
       ];
+      if (!empty($result['media_url'])) {
+        $form['feedback']['media_saved'] = $this->buildMediaSaveStatus($result['media_url']);
+      }
       $form['feedback']['actions'] = [
         '#type' => 'container',
         '#attributes' => ['class' => ['ai-narration-result__actions']],
@@ -624,6 +627,29 @@ final class NarrationGenerateForm extends FormBase {
     catch (\Throwable $exception) {
       $this->messenger()->addError($exception->getMessage());
     }
+  }
+
+  /**
+   * Builds the success message and link for a newly created Media item.
+   */
+  private function buildMediaSaveStatus(string $mediaUrl): array {
+    return [
+      '#type' => 'container',
+      '#attributes' => [
+        'class' => ['messages', 'messages--status', 'ai-narration-media-save-status'],
+        'role' => 'status',
+      ],
+      'message' => [
+        '#type' => 'item',
+        '#markup' => $this->t('Narration saved to the Media Library.'),
+      ],
+      'link' => [
+        '#type' => 'link',
+        '#title' => $this->t('Open created Media'),
+        '#url' => Url::fromUri($mediaUrl),
+        '#attributes' => ['class' => ['button']],
+      ],
+    ];
   }
 
   /**

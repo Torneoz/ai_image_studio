@@ -660,6 +660,7 @@ final class NarrationChapterForm extends ContentEntityForm {
         '#attributes' => ['type' => 'button', 'class' => ['button', 'ai-narration-share'], 'data-ai-narration-share-url' => $url, 'data-ai-narration-share-title' => $this->t('Narration: @title', ['@title' => $this->entity->label()])],
       ];
       if ($media_url = $form_state->get('previous_media_url')) {
+        $form['previous_generation_result']['media_saved'] = $this->buildMediaSaveStatus($media_url);
         $form['previous_generation_result']['actions']['view_media'] = [
           '#type' => 'link',
           '#title' => $this->t('View previous audio in Media Library'),
@@ -830,6 +831,9 @@ final class NarrationChapterForm extends ContentEntityForm {
     }
     $feedback['#attributes']['class'] = ['messages', 'messages--status', 'ai-narration-result'];
     $feedback['title'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Narration generated')];
+    if (!empty($result['media_url'])) {
+      $feedback['media_saved'] = $this->buildMediaSaveStatus($result['media_url']);
+    }
     $feedback['actions'] = ['#type' => 'container', '#attributes' => ['class' => ['ai-narration-result__actions']]];
     if (!empty($result['entire']['url'])) {
       $feedback['actions']['entire'] = ['#type' => 'container', '#attributes' => ['class' => ['ai-narration-result__segment']], 'label' => ['#markup' => '<strong>' . $this->t('Entire') . '</strong>'], 'player' => ['#type' => 'html_tag', '#tag' => 'audio', '#attributes' => ['controls' => TRUE, 'src' => $result['entire']['url'], 'data-ai-narration-segment-markers' => json_encode($result['entire']['markers'] ?? [])]], 'download' => ['#type' => 'link', '#title' => $this->t('Download entire audio'), '#url' => Url::fromUri($result['entire']['url']), '#attributes' => ['download' => TRUE, 'class' => ['button']]]];
@@ -1019,6 +1023,29 @@ final class NarrationChapterForm extends ContentEntityForm {
       $form_state->set('generation_error', $exception->getMessage());
     }
     $form_state->setRebuild();
+  }
+
+  /**
+   * Builds the success message and link for a newly created Media item.
+   */
+  private function buildMediaSaveStatus(string $mediaUrl): array {
+    return [
+      '#type' => 'container',
+      '#attributes' => [
+        'class' => ['messages', 'messages--status', 'ai-narration-media-save-status'],
+        'role' => 'status',
+      ],
+      'message' => [
+        '#type' => 'item',
+        '#markup' => $this->t('Narration saved to the Media Library.'),
+      ],
+      'link' => [
+        '#type' => 'link',
+        '#title' => $this->t('Open created Media'),
+        '#url' => Url::fromUri($mediaUrl),
+        '#attributes' => ['class' => ['button']],
+      ],
+    ];
   }
 
   public function save(array $form, FormStateInterface $form_state): int {
