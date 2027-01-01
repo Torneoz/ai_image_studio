@@ -947,7 +947,13 @@ final class NarrationChapterForm extends ContentEntityForm {
         if (!$storage->createAccess('audio')) {
           throw new \RuntimeException('You cannot create Audio media.');
         }
-        $media = $this->mediaPublisher->publish($file, (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]));
+        $languageCode = (string) ($metadata['parameters']['language_code'] ?? $metadata['parameters']['language'] ?? '');
+        $media = $this->mediaPublisher->publish(
+          $file,
+          (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]),
+          $languageCode,
+          (string) $this->entity->label(),
+        );
       }
       $storyboard->set('audio_media', $media->id());
       $storyboard->save();
@@ -968,7 +974,14 @@ final class NarrationChapterForm extends ContentEntityForm {
       return;
     }
     try {
-      $media = $this->mediaPublisher->publish($file, (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]));
+      $metadata = json_decode((string) $this->entity->get('generation_metadata')->value, TRUE) ?: [];
+      $languageCode = (string) ($metadata['parameters']['language_code'] ?? $metadata['parameters']['language'] ?? '');
+      $media = $this->mediaPublisher->publish(
+        $file,
+        (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]),
+        $languageCode,
+        (string) $this->entity->label(),
+      );
       $result['media_url'] = $media->toUrl('canonical', ['absolute' => TRUE])->toString();
       $form_state->set('generation_result', $result);
     }
@@ -993,7 +1006,13 @@ final class NarrationChapterForm extends ContentEntityForm {
       return;
     }
     try {
-      $media = $this->mediaPublisher->publish($file, (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]));
+      $languageCode = (string) ($metadata['parameters']['language_code'] ?? $metadata['parameters']['language'] ?? '');
+      $media = $this->mediaPublisher->publish(
+        $file,
+        (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]),
+        $languageCode,
+        (string) $this->entity->label(),
+      );
       $form_state->set('previous_media_url', $media->toUrl('canonical', ['absolute' => TRUE])->toString());
     }
     catch (\Throwable $exception) {

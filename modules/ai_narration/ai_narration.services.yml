@@ -16,7 +16,7 @@ services:
 
   ai_narration.media_publisher:
     class: Drupal\ai_narration\Service\NarrationMediaPublisher
-    arguments: ['@entity_type.manager']
+    arguments: ['@entity_type.manager', '@file_system', '@transliteration']
 
   ai_narration.duration_inspector:
     class: Drupal\ai_narration\Service\NarrationDurationInspector

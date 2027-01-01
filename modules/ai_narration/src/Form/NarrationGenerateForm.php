@@ -613,7 +613,10 @@ final class NarrationGenerateForm extends FormBase {
       return;
     }
     try {
-      $media = $this->mediaPublisher->publish($file, (string) $this->t('AI narration: @filename', ['@filename' => $file->getFilename()]));
+      $title = (string) $this->t('AI narration: @filename', ['@filename' => $file->getFilename()]);
+      $parameters = (array) ($result['parameters'] ?? []);
+      $languageCode = (string) ($parameters['language_code'] ?? $parameters['language'] ?? '');
+      $media = $this->mediaPublisher->publish($file, $title, $languageCode);
       $result['media_url'] = $media->toUrl('canonical', ['absolute' => TRUE])->toString();
       $form_state->set('result', $result);
       $form_state->setRebuild();
