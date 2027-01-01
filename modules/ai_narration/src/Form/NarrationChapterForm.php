@@ -179,7 +179,9 @@ final class NarrationChapterForm extends ContentEntityForm {
           '#weight' => 88,
           'message' => [
             '#type' => 'item',
-            '#plain_text' => (string) ($generation['message'] ?? $this->t('Generation is in progress.')),
+            '#plain_text' => (string) ($current >= $total
+              ? $this->t('All segments are generated. Resume the batch to assemble the final audio.')
+              : ($generation['message'] ?? $this->t('Generation is in progress.'))),
           ],
           'progress' => [
             '#type' => 'html_tag',
@@ -201,13 +203,23 @@ final class NarrationChapterForm extends ContentEntityForm {
             '#items' => $segmentItems,
           ],
         ];
+        $batchId = (int) ($generation['batch_id'] ?? 0);
+        if ($batchId === 0) {
+          $batchId = $this->findActiveChapterBatch((int) $this->entity->id()) ?? 0;
+        }
+        if ($batchId > 0) {
+          $form['generation_progress']['resume'] = [
+            '#type' => 'link',
+            '#title' => $this->t('Resume batch progress'),
+            '#url' => Url::fromRoute('system.batch_page.html', [], [
+              'query' => ['id' => $batchId, 'op' => 'start'],
+            ]),
+            '#attributes' => ['class' => ['button']],
+          ];
+        }
         if (isset($form['job_settings'])) {
           $form['job_settings']['#disabled'] = TRUE;
         }
-        $form['#attached']['html_head'][] = [
-          ['#tag' => 'meta', '#attributes' => ['http-equiv' => 'refresh', 'content' => '10']],
-          'ai_narration_chapter_generation_refresh',
-        ];
       }
       elseif (($generation['status'] ?? '') === 'failed') {
         $form['generation_progress'] = [
@@ -764,7 +776,34 @@ final class NarrationChapterForm extends ContentEntityForm {
     $redirect = Url::fromRoute('entity.ai_narration_chapter.edit_form', [
       'ai_narration_chapter' => $chapter->id(),
     ]);
-    $form_state->setResponse(batch_process($redirect));
+    $response = batch_process($redirect);
+    $batch = &batch_get();
+    if (!empty($batch['id'])) {
+      $generation = \Drupal::keyValue('ai_narration.chapter_generation')->get((int) $chapter->id(), []);
+      $generation['batch_id'] = (int) $batch['id'];
+      \Drupal::keyValue('ai_narration.chapter_generation')->set((int) $chapter->id(), $generation);
+    }
+    $form_state->setResponse($response);
+  }
+
+  /** Finds a batch for this chapter in the current user's session. */
+  private function findActiveChapterBatch(int $chapterId): ?int {
+    $sessionBatches = \Drupal::request()->getSession()->get('batches', []);
+    foreach (array_keys($sessionBatches) as $batchId) {
+      $batch = \Drupal::service('batch.storage')->load($batchId);
+      if (!$batch) {
+        continue;
+      }
+      $redirect = $batch['batch_redirect'] ?? NULL;
+      $set = $batch['sets'][$batch['current_set'] ?? 0] ?? [];
+      if ($redirect instanceof Url
+        && $redirect->getRouteName() === 'entity.ai_narration_chapter.edit_form'
+        && (int) ($redirect->getRouteParameters()['ai_narration_chapter'] ?? 0) === $chapterId
+        && ($set['finished'][0] ?? NULL) === NarrationChapterBatch::class) {
+        return (int) $batchId;
+      }
+    }
+    return NULL;
   }
 
   public function ajaxGenerate(array &$form, FormStateInterface $form_state): AjaxResponse {

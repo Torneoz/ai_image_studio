@@ -83,6 +83,14 @@ final class NarrationChapterBatch {
       if (count($files) !== $total) {
         throw new \RuntimeException('One or more generated narration segments are unavailable.');
       }
+      $context['message'] = t('Assembling final narration audio from @count segments.', ['@count' => $total]);
+      $state->set($chapterId, [
+        'status' => 'processing',
+        'message' => (string) $context['message'],
+        'current' => $total,
+        'total' => $total,
+        'active_part' => 0,
+      ]);
       $lastFile = $files[array_key_last($files)];
       $entire = \Drupal::service('ai_narration.audio_merger')->merge($files, (string) $chapter->label());
       $metadata = [
