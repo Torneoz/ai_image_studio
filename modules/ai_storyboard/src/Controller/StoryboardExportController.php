@@ -8,6 +8,7 @@ use Drupal\Component\Transliteration\TransliterationInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\File\FileSystemInterface;
+use Drupal\Core\Render\Markup;
 use Drupal\file\FileInterface;
 use Drupal\ai_storyboard\Service\ScriptExporter;
 use Symfony\Component\HttpFoundation\Response;
@@ -405,13 +406,17 @@ final class StoryboardExportController extends ControllerBase {
         };
         $wall = max(0.01, microtime(TRUE) - ($state['render_started'] ?? microtime(TRUE)));
         $remaining = $elapsed > 0 ? max(0, $wall * ($state['duration'] - $elapsed) / $elapsed) : 0;
-        $context['message'] = t('Rendering shot @i of @count · Scene: @scene · @title · @elapsed / @total timeline · Elapsed: @wall · Estimated remaining: @remaining · Estimated completion: @eta', [
+        $metadata = t('Rendering shot @i of @count · Scene: @scene · @title · @elapsed / @total timeline · Elapsed: @wall', [
           '@i' => $i + 1, '@count' => $count,
           '@scene' => $frame['scene'], '@title' => $frame['title'],
           '@elapsed' => $formatTime($elapsed), '@total' => $formatTime($state['duration']),
-          '@wall' => $formatTime($wall), '@remaining' => $formatTime($remaining),
+          '@wall' => $formatTime($wall),
+        ]);
+        $estimates = t('Estimated remaining: @remaining · Estimated completion: @eta', [
+          '@remaining' => $formatTime($remaining),
           '@eta' => \Drupal::service('date.formatter')->format((int) (time() + $remaining), 'custom', 'g:i:s a'),
         ]);
+        $context['message'] = Markup::create((string) $metadata . '<br>' . (string) $estimates);
         return;
       }
 
