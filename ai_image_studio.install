@@ -840,7 +840,7 @@ function ai_image_studio_update_translation_storage(array &$sandbox, string $san
     $sandbox[$sandbox_key] = [];
     $change_list = $update_manager->getChangeList();
     foreach ($entity_type_manager->getDefinitions() as $entity_type_id => $entity_type) {
-      if (preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type_id)
+      if (preg_match('/^(ai_image_studio_|ai_storyboard(?:_|$)|ai_narration_)/', $entity_type_id)
         && !empty($change_list[$entity_type_id])) {
         $sandbox[$sandbox_key][] = $entity_type_id;
       }
@@ -917,4 +917,23 @@ function ai_image_studio_prepare_translation_base_table(string $entity_type_id):
       'default' => 1,
     ]);
   }
+}
+
+/**
+ * Enables and migrates translation for the main AI Storyboard entity.
+ */
+function ai_image_studio_update_10032(array &$sandbox): string {
+  $config = \Drupal::configFactory()->getEditable('language.content_settings.ai_storyboard.ai_storyboard');
+  $config
+    ->set('langcode', 'en')
+    ->set('status', TRUE)
+    ->set('dependencies.module', ['content_translation'])
+    ->set('third_party_settings.content_translation.enabled', TRUE)
+    ->set('id', 'ai_storyboard.ai_storyboard')
+    ->set('target_entity_type_id', 'ai_storyboard')
+    ->set('target_bundle', 'ai_storyboard')
+    ->set('default_langcode', 'site_default')
+    ->set('language_alterable', TRUE)
+    ->save();
+  return ai_image_studio_update_translation_storage($sandbox, 'translation_storyboard_project');
 }

@@ -525,7 +525,7 @@ function ai_image_studio_entity_predelete(EntityInterface $entity): void {
  */
 function ai_image_studio_entity_type_alter(array &$entity_types): void {
   foreach (array_keys($entity_types) as $entity_type_id) {
-    if (!preg_match('/^(ai_image_studio_|ai_storyboard_|ai_narration_)/', $entity_type_id)) {
+    if (!preg_match('/^(ai_image_studio_|ai_storyboard(?:_|$)|ai_narration_)/', $entity_type_id)) {
       continue;
     }
     $entity_type = $entity_types[$entity_type_id];
