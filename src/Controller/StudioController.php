@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\ai_image_studio\Controller;
 
+use Drupal\content_translation\ContentTranslationManagerInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -24,6 +25,7 @@ final class StudioController extends ControllerBase {
     EntityTypeManagerInterface $entity_type_manager,
     private readonly AccountProxyInterface $currentUserProxy,
     private readonly DateFormatterInterface $dateFormatter,
+    private readonly ContentTranslationManagerInterface $contentTranslationManager,
   ) {
     $this->entityTypeManager = $entity_type_manager;
   }
@@ -36,6 +38,7 @@ final class StudioController extends ControllerBase {
       $container->get('entity_type.manager'),
       $container->get('current_user'),
       $container->get('date.formatter'),
+      $container->get('content_translation.manager'),
     );
   }
 
@@ -72,6 +75,13 @@ final class StudioController extends ControllerBase {
             'ai_image_studio_session' => $session->id(),
           ]),
           'weight' => 10,
+        ];
+      }
+      if ($this->contentTranslationManager->access($session)->isAllowed()) {
+        $operations['translate'] = [
+          'title' => $this->t('Translate'),
+          'url' => $session->toUrl('drupal:content-translation-overview'),
+          'weight' => 50,
         ];
       }
 
