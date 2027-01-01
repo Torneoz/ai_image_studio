@@ -22,12 +22,24 @@ final class StoryboardVideoExportForm extends FormBase {
     if (!$ai_storyboard) {
       throw new \InvalidArgumentException('A storyboard is required for video export.');
     }
-    $has_audio = $ai_storyboard->hasField('audio_media') && (bool) $ai_storyboard->get('audio_media')->entity;
+    $audio_sources = [];
+    if ($this->audioSourcePath($ai_storyboard, 'project') !== NULL) {
+      $media = $ai_storyboard->get('audio_media')->entity;
+      $audio_sources['project'] = $this->t('Selected Audio media — @label', ['@label' => $media->label()]);
+    }
+    if ($this->audioSourcePath($ai_storyboard, 'extracted') !== NULL) {
+      $audio_sources['extracted'] = $this->t('Extracted source audio');
+    }
+    $has_audio = $audio_sources !== [];
+    $selected_audio_source = (string) ($form_state->getValue(['settings', 'audio_source']) ?: (isset($audio_sources['project']) ? 'project' : 'extracted'));
+    if (!isset($audio_sources[$selected_audio_source])) {
+      $selected_audio_source = (string) array_key_first($audio_sources);
+    }
     $has_subtitle_source = trim((string) $ai_storyboard->get('script')->value) !== '' || $this->hasShotDialogue($ai_storyboard);
     $shot_duration = $this->estimateShotDuration($ai_storyboard);
-    $audio_duration = $has_audio ? $this->estimateAudioDuration($ai_storyboard) : NULL;
+    $audio_duration = $has_audio ? $this->estimateAudioDuration($ai_storyboard, $selected_audio_source) : NULL;
     $shot_label = $this->t('Use shot durations — estimated @duration', ['@duration' => $this->formatDuration($shot_duration)]);
-    $audio_label = $this->t('Match selected Audio media — estimated @duration', ['@duration' => $this->formatDuration($audio_duration ?? 0)]);
+    $audio_label = $this->t('Match selected Audio source duration');
     $form['storyboard_id'] = ['#type' => 'value', '#value' => $ai_storyboard->id()];
     $form['settings'] = [
       '#type' => 'fieldset',
@@ -51,11 +63,20 @@ final class StoryboardVideoExportForm extends FormBase {
       '#options' => $duration_options,
       '#default_value' => $audio_duration !== NULL ? 'audio' : 'visual',
       '#description' => !$has_audio
-        ? $this->t('No Audio media is selected. Choose saved shot durations or retime the shots to a specific length.')
+        ? $this->t('No Audio source is available. Choose saved shot durations or retime the shots to a specific length.')
         : ($audio_duration !== NULL
-          ? $this->t('Shot time is estimated from saved shot lengths. Audio-duration and specific-length modes retime the shots to match their target.')
-          : $this->t('Shot time is estimated from saved shot lengths. The selected Audio media duration could not be measured, so audio-duration mode is unavailable. Specific-length mode remains available.')),
+          ? $this->t('Shot time is estimated from saved shot lengths. Audio-source and specific-length modes retime the shots to match their target.')
+          : $this->t('Shot time is estimated from saved shot lengths. The selected Audio source duration could not be measured, so audio-source duration mode is unavailable. Specific-length mode remains available.')),
     ];
+    if ($audio_sources !== []) {
+      $form['settings']['audio_source'] = [
+        '#type' => 'select',
+        '#title' => $this->t('Audio source'),
+        '#options' => $audio_sources,
+        '#default_value' => $selected_audio_source,
+        '#description' => $this->t('Choose the project Audio media or extracted source audio for timing and soundtrack mixing.'),
+      ];
+    }
     $form['settings']['specific_duration'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Specific length'),
@@ -78,10 +99,10 @@ final class StoryboardVideoExportForm extends FormBase {
     ];
     $form['settings']['include_audio'] = [
       '#type' => 'checkbox',
-      '#title' => $this->t('Mix in the selected Audio media'),
+      '#title' => $this->t('Mix in the Audio source'),
       '#default_value' => $has_audio,
       '#disabled' => !$has_audio,
-      '#description' => $this->t('Adds the project Audio media to the rendered video soundtrack. Audio already present in generated clips is retained.'),
+      '#description' => $this->t('Adds the selected Audio source to the rendered video soundtrack. Audio already present in generated clips is retained.'),
     ];
     $form['settings']['include_subtitles'] = [
       '#type' => 'checkbox',
@@ -132,22 +153,13 @@ final class StoryboardVideoExportForm extends FormBase {
     return $total;
   }
 
-  /** Measures the selected Audio media duration with FFprobe. */
-  private function estimateAudioDuration(object $storyboard): ?float {
-    $media = $storyboard->get('audio_media')->entity;
-    if (!$media) {
+  /** Measures the selected Audio source duration with FFprobe. */
+  private function estimateAudioDuration(object $storyboard, string $audioSource): ?float {
+    $path = $this->audioSourcePath($storyboard, $audioSource);
+    if ($path === NULL) {
       return NULL;
     }
-    $source_field = (string) ($media->getSource()->getConfiguration()['source_field'] ?? '');
-    if ($source_field === '' || !$media->hasField($source_field)) {
-      return NULL;
-    }
-    $file = $media->get($source_field)->entity;
-    if (!$file) {
-      return NULL;
-    }
-    $path = \Drupal::service('file_system')->realpath($file->getFileUri());
-    if ($path === FALSE || !is_file($path) || (new ExecutableFinder())->find('ffprobe') === NULL) {
+    if ((new ExecutableFinder())->find('ffprobe') === NULL) {
       return NULL;
     }
     try {
@@ -160,6 +172,26 @@ final class StoryboardVideoExportForm extends FormBase {
     catch (\Throwable) {
       return NULL;
     }
+  }
+
+  /** Returns a readable local path for a project or extracted Audio source. */
+  private function audioSourcePath(object $storyboard, string $audioSource): ?string {
+    $file = NULL;
+    if ($audioSource === 'extracted' && $storyboard->hasField('script_source_audio')) {
+      $file = $storyboard->get('script_source_audio')->entity;
+    }
+    elseif ($audioSource === 'project' && $storyboard->hasField('audio_media')) {
+      $media = $storyboard->get('audio_media')->entity;
+      $source_field = $media ? (string) ($media->getSource()->getConfiguration()['source_field'] ?? '') : '';
+      if ($source_field !== '' && $media->hasField($source_field)) {
+        $file = $media->get($source_field)->entity;
+      }
+    }
+    if (!$file) {
+      return NULL;
+    }
+    $path = \Drupal::service('file_system')->realpath($file->getFileUri());
+    return $path !== FALSE && is_file($path) ? $path : NULL;
   }
 
   /** Formats an estimated duration for display. */
@@ -177,7 +209,17 @@ final class StoryboardVideoExportForm extends FormBase {
   /** {@inheritdoc} */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     parent::validateForm($form, $form_state);
-    if ($form_state->getValue(['settings', 'duration']) !== 'specific') {
+    $duration_mode = (string) $form_state->getValue(['settings', 'duration']);
+    if ($duration_mode === 'audio') {
+      $id = (int) $form_state->getValue('storyboard_id');
+      $storyboard = $id ? \Drupal::entityTypeManager()->getStorage('ai_storyboard')->load($id) : NULL;
+      $audio_source = (string) ($form_state->getValue(['settings', 'audio_source']) ?: 'project');
+      if (!$storyboard || $this->estimateAudioDuration($storyboard, $audio_source) === NULL) {
+        $form_state->setErrorByName('settings][duration', $this->t('The selected Audio source duration could not be read. Choose shot durations or a specific length.'));
+      }
+      return;
+    }
+    if ($duration_mode !== 'specific') {
       return;
     }
     $value = trim((string) $form_state->getValue(['settings', 'specific_duration']));
@@ -200,6 +242,7 @@ final class StoryboardVideoExportForm extends FormBase {
       $duration = 'specific:' . (int) $form_state->get('specific_duration_seconds');
     }
     $include_audio = (bool) $form_state->getValue(['settings', 'include_audio']);
+    $audio_source = (string) ($form_state->getValue(['settings', 'audio_source']) ?: 'project');
     $include_subtitles = (bool) $form_state->getValue(['settings', 'include_subtitles']);
     $transition = (string) $form_state->getValue(['settings', 'shot_transition']);
     if (!array_key_exists($transition, \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS)) {
@@ -208,7 +251,7 @@ final class StoryboardVideoExportForm extends FormBase {
     $token = bin2hex(random_bytes(16));
     batch_set([
       'title' => $this->t('Rendering storyboard MP4'),
-      'operations' => [[StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_subtitles, $transition]]],
+      'operations' => [[StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_subtitles, $transition, $audio_source]]],
       'finished' => [StoryboardExportController::class, 'renderFinished'],
     ]);
     $redirect = Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $id]);

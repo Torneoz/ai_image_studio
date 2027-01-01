@@ -245,13 +245,13 @@ final class StoryboardExportController extends ControllerBase {
   public function downloadVideo(object $ai_storyboard): RedirectResponse {
     $id = $ai_storyboard->id();
     $token = bin2hex(random_bytes(16));
+    $audioSource = $this->storyboardAudioPath($ai_storyboard) !== NULL ? 'project' : 'extracted';
     $durationMode = \Drupal::request()->query->get('duration') === 'audio' ? 'audio' : 'visual';
-    if ($durationMode === 'audio' && !$this->storyboardAudioPath($ai_storyboard)) {
-      // Narration-duration exports use the optional storyboard soundtrack as
-      // their timing reference. Without it, export the existing shots at
-      // their visual durations instead of failing the whole batch.
+    if ($durationMode === 'audio' && !$this->audioSourcePath($ai_storyboard, $audioSource)) {
+      // Audio-duration exports use the available Audio source as their timing
+      // reference. Without one, export the existing shots at visual durations.
       $durationMode = 'visual';
-      \Drupal::messenger()->addWarning($this->t('No storyboard audio is attached. The MP4 will use visual shot durations.'));
+      \Drupal::messenger()->addWarning($this->t('No Audio source is available. The MP4 will use visual shot durations.'));
     }
     $transition = (string) \Drupal::request()->query->get('transition', $ai_storyboard->get('shot_transition')->value ?: 'none');
     if (!array_key_exists($transition, \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS)) {
@@ -259,7 +259,7 @@ final class StoryboardExportController extends ControllerBase {
     }
     batch_set([
       'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
-      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE, $transition]]],
+      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE, $transition, $audioSource]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
     // The export itself uses only saved shot media and FFmpeg. Mark the
@@ -274,7 +274,7 @@ final class StoryboardExportController extends ControllerBase {
     return rtrim(\Drupal::service('file_system')->getTempDirectory(), '/') . '/ai-storyboard-render-' . $token;
   }
 
-  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeSubtitles, string $transition, array &$context): void {
+  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeSubtitles, string $transition, string $audioSource, array &$context): void {
     // A batch request may spend longer in FFmpeg than PHP's configured web
     // request limit. Each render step is bounded by its FFmpeg timeout, so do
     // not let the PHP execution limit kill the process first.
@@ -295,9 +295,9 @@ final class StoryboardExportController extends ControllerBase {
           $durationMode = 'specific';
         }
         if ($durationMode === 'audio') {
-          $audio = $controller->storyboardAudioPath($board);
+          $audio = $controller->audioSourcePath($board, $audioSource);
           if (!$audio) {
-            throw new \RuntimeException('Select storyboard Audio media for narration duration.');
+            throw new \RuntimeException('Select an available Audio source for audio-matched duration.');
           }
           $probe = new Process(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $audio]);
           $probe->setTimeout(30);
@@ -356,7 +356,7 @@ final class StoryboardExportController extends ControllerBase {
           'transition' => $transition,
           'transition_duration' => $transitionDuration,
           'dimensions' => $controller->videoDimensions((string) $board->get('aspect_ratio')->value),
-          'music' => $includeAudio ? $controller->storyboardAudioPath($board) : NULL,
+          'music' => $includeAudio ? $controller->audioSourcePath($board, $audioSource) : NULL,
           'index' => 0, 'offset' => 0, 'parts' => 0, 'render_started' => microtime(TRUE),
         ];
         foreach ($frames as $frame) {
@@ -1005,6 +1005,22 @@ final class StoryboardExportController extends ControllerBase {
       return NULL;
     }
     $file = $media->get($source_field)->entity;
+    if (!$file instanceof FileInterface) {
+      return NULL;
+    }
+    $path = $this->fileSystem->realpath($file->getFileUri());
+    return $path !== FALSE && is_file($path) ? $path : NULL;
+  }
+
+  /** Gets a local path for the selected project or extracted Audio source. */
+  private function audioSourcePath(object $storyboard, string $audioSource): ?string {
+    if ($audioSource !== 'extracted') {
+      return $this->storyboardAudioPath($storyboard);
+    }
+    if (!$storyboard->hasField('script_source_audio')) {
+      return NULL;
+    }
+    $file = $storyboard->get('script_source_audio')->entity;
     if (!$file instanceof FileInterface) {
       return NULL;
     }
