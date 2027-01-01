@@ -16,8 +16,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  */
 #[ContentEntityType(
   id: 'ai_narration_chapter',
-  label: new TranslatableMarkup('AI narration chapter'),
-  label_collection: new TranslatableMarkup('AI narration chapters'),
+  label: new TranslatableMarkup('AI Narration chapter'),
+  label_collection: new TranslatableMarkup('AI Narration chapters'),
   handlers: [
     'list_builder' => 'Drupal\ai_narration\NarrationEntityListBuilder',
     'views_data' => 'Drupal\ai_narration\Entity\Views\NarrationViewsData',

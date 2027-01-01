@@ -20,8 +20,8 @@ use Drupal\user\EntityOwnerTrait;
  */
 #[ContentEntityType(
   id: 'ai_storyboard',
-  label: new TranslatableMarkup('AI storyboard'),
-  label_collection: new TranslatableMarkup('AI storyboards'),
+  label: new TranslatableMarkup('AI Storyboard'),
+  label_collection: new TranslatableMarkup('AI Storyboards'),
   handlers: [
     'access' => 'Drupal\ai_storyboard\Access\StoryboardAccessControlHandler',
     'views_data' => StoryboardViewsData::class,

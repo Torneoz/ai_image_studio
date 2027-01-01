@@ -18,8 +18,8 @@ use Drupal\user\EntityOwnerTrait;
  */
 #[ContentEntityType(
   id: 'ai_narration_project',
-  label: new TranslatableMarkup('AI narration project'),
-  label_collection: new TranslatableMarkup('AI narration projects'),
+  label: new TranslatableMarkup('AI Narration project'),
+  label_collection: new TranslatableMarkup('AI Narration projects'),
   handlers: [
     'list_builder' => 'Drupal\ai_narration\NarrationEntityListBuilder',
     'views_data' => 'Drupal\ai_narration\Entity\Views\NarrationViewsData',
