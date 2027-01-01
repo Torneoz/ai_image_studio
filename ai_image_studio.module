@@ -552,7 +552,13 @@ function ai_image_studio_entity_base_field_info_alter(array &$fields, EntityType
     return;
   }
   foreach ($fields as $name => $field) {
-    if (in_array($name, ['id', 'uuid', 'revision_id', 'langcode', 'created', 'changed'], TRUE)) {
+    // Keep Drupal's translation bookkeeping fields translatable. In
+    // particular, default_langcode must be false on every non-source row or
+    // Drupal will hide accepted translations from entity storage.
+    if (in_array($name, [
+      'id', 'uuid', 'revision_id', 'langcode', 'default_langcode',
+      'revision_translation_affected', 'created', 'changed',
+    ], TRUE) || str_starts_with($name, 'content_translation_')) {
       continue;
     }
     $field->setTranslatable(in_array($name, $translatable_fields[$entity_type_id], TRUE));

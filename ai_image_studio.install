@@ -937,3 +937,67 @@ function ai_image_studio_update_10032(array &$sandbox): string {
     ->save();
   return ai_image_studio_update_translation_storage($sandbox, 'translation_storyboard_project');
 }
+
+/**
+ * Restores Drupal's translation metadata and repairs existing language flags.
+ */
+function ai_image_studio_update_10033(array &$sandbox): string {
+  if (empty($sandbox['translation_default_langcode_repaired'])) {
+    ai_image_studio_repair_translation_default_langcode_flags();
+    $sandbox['translation_default_langcode_repaired'] = TRUE;
+  }
+  return ai_image_studio_update_translation_storage($sandbox, 'translation_metadata_fields');
+}
+
+/**
+ * Sets the default-language flag from each entity's original language.
+ *
+ * Earlier AIIS translation field definitions marked Drupal's default_langcode
+ * field as shared. TMGMT could save the translated data row, but the row was
+ * also marked as a default-language row and then omitted when Drupal loaded
+ * translations. Repair the data and revision data tables before migrating the
+ * field definition so previously accepted translation text is retained.
+ */
+function ai_image_studio_repair_translation_default_langcode_flags(): void {
+  $database = \Drupal::database();
+  $schema = $database->schema();
+  foreach (\Drupal::entityTypeManager()->getDefinitions() as $entity_type_id => $entity_type) {
+    if (!preg_match('/^(ai_image_studio_|ai_storyboard(?:_|$)|ai_narration_)/', $entity_type_id)) {
+      continue;
+    }
+    $langcode_key = $entity_type->getKey('langcode');
+    $default_langcode_key = $entity_type->getKey('default_langcode');
+    $id_key = $entity_type->getKey('id');
+    $data_table = $entity_type->getDataTable();
+    $base_table = $entity_type->getBaseTable();
+    if (!$langcode_key || !$default_langcode_key || !$id_key) {
+      continue;
+    }
+    if ($data_table && $base_table
+      && $schema->tableExists($data_table)
+      && $schema->tableExists($base_table)
+      && $schema->fieldExists($data_table, $langcode_key)
+      && $schema->fieldExists($data_table, $default_langcode_key)
+      && $schema->fieldExists($base_table, $langcode_key)
+    ) {
+      $database->query(
+        "UPDATE {{$data_table}} data SET $default_langcode_key = CASE WHEN data.$langcode_key = (SELECT base.$langcode_key FROM {{$base_table}} base WHERE base.$id_key = data.$id_key) THEN 1 ELSE 0 END"
+      );
+    }
+
+    $revision_data_table = $entity_type->getRevisionDataTable();
+    $revision_table = $entity_type->getRevisionTable();
+    $revision_key = $entity_type->getKey('revision');
+    if ($revision_data_table && $revision_table
+      && $schema->tableExists($revision_data_table)
+      && $schema->tableExists($revision_table)
+      && $schema->fieldExists($revision_data_table, $langcode_key)
+      && $schema->fieldExists($revision_data_table, $default_langcode_key)
+      && $schema->fieldExists($revision_table, $langcode_key)
+    ) {
+      $database->query(
+        "UPDATE {{$revision_data_table}} data SET $default_langcode_key = CASE WHEN data.$langcode_key = (SELECT revision.$langcode_key FROM {{$revision_table}} revision WHERE revision.$revision_key = data.$revision_key) THEN 1 ELSE 0 END"
+      );
+    }
+  }
+}
