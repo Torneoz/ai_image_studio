@@ -25,7 +25,13 @@ use Drupal\user\EntityOwnerTrait;
   handlers: [
     'access' => 'Drupal\ai_storyboard\Access\StoryboardAccessControlHandler',
     'views_data' => StoryboardViewsData::class,
-    'form' => ['delete' => 'Drupal\ai_storyboard\Form\StoryboardDeleteForm'],
+    // Content Translation builds its Add and Edit forms through the entity
+    // form builder. StoryboardForm is a standalone workspace form, so provide
+    // Drupal's standard content entity form for translation operations.
+    'form' => [
+      'default' => 'Drupal\Core\Entity\ContentEntityForm',
+      'delete' => 'Drupal\ai_storyboard\Form\StoryboardDeleteForm',
+    ],
   ],
   base_table: 'ai_storyboard',
   entity_keys: [
@@ -37,6 +43,7 @@ use Drupal\user\EntityOwnerTrait;
   admin_permission: 'administer ai storyboard',
   links: [
     'canonical' => '/admin/content/ai-storyboard/{ai_storyboard}',
+    'edit-form' => '/admin/content/ai-storyboard/{ai_storyboard}/edit',
     'delete-form' => '/admin/content/ai-storyboard/{ai_storyboard}/delete',
     'collection' => '/admin/content/ai-storyboard',
   ],

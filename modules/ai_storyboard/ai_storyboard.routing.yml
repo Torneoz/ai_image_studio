@@ -42,6 +42,22 @@ entity.ai_storyboard.canonical:
       ai_storyboard:
         type: entity:ai_storyboard
 
+# Content Translation uses this edit-form route to classify its overview and
+# translation routes as administrative pages. The main storyboard workspace
+# remains available at the canonical route above.
+entity.ai_storyboard.edit_form:
+  path: '/admin/content/ai-storyboard/{ai_storyboard}/edit'
+  defaults:
+    _form: '\Drupal\ai_storyboard\Form\StoryboardForm'
+    _title_callback: '\Drupal\ai_storyboard\Form\StoryboardForm::title'
+  requirements:
+    _entity_access: 'ai_storyboard.update'
+  options:
+    _admin_route: TRUE
+    parameters:
+      ai_storyboard:
+        type: entity:ai_storyboard
+
 ai_storyboard.download_images:
   path: '/admin/content/ai-storyboard/{ai_storyboard}/export/images'
   defaults:
