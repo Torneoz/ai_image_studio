@@ -152,6 +152,7 @@ final class StoryboardBulkManager {
           'source_type' => 'storyboard_video',
           'storyboard_id' => (int) $storyboard->id(),
           'mode' => $mode,
+          'prevent_audio_text' => (bool) ($settings['prevent_audio_text'] ?? FALSE),
         ], JSON_THROW_ON_ERROR),
         'status' => 'active',
         'created' => $now,
@@ -224,21 +225,23 @@ final class StoryboardBulkManager {
    * Builds a dedicated sequence prompt without repeating full visual bibles.
    */
   public function videoPrompt(object $storyboard, object $shot, array $settings): string {
-    $dialogue = trim((string) $shot->get('dialogue')->value);
-    $audio = trim((string) $storyboard->get('audio_prompt')->value);
-    $sound = trim((string) $shot->get('audio')->value);
+    $prevent_audio_text = (bool) ($settings['prevent_audio_text'] ?? FALSE);
+    $dialogue = $prevent_audio_text ? '' : trim((string) $shot->get('dialogue')->value);
+    $audio = $prevent_audio_text ? '' : trim((string) $storyboard->get('audio_prompt')->value);
+    $sound = $prevent_audio_text ? '' : trim((string) $shot->get('audio')->value);
     return implode("\n\n", array_filter([
       trim((string) ($settings['prompt'] ?? '')),
       ($settings['mode'] ?? 'animate') === 'bridge'
         ? 'Transition continuously between the supplied keyframes. Preserve identity, wardrobe, environment and screen direction.'
         : 'Animate the supplied keyframe as one continuous shot. Preserve identity, wardrobe, composition and environment.',
-      $this->narrative->videoDirection($shot),
+      $this->narrative->videoDirection($shot, !$prevent_audio_text),
       'SHOT ACTION: ' . $shot->get('action')->value,
       'CAMERA: ' . implode(' · ', array_filter(array_map(static fn (string $field): string => (string) $shot->get($field)->value, ['shot_size', 'camera_angle', 'camera_move', 'lens']))),
       $dialogue !== '' ? 'SPOKEN DIALOGUE / VOICE-OVER: ' . $dialogue . "\nSpeak exactly as supplied, in the specified voice/language, within the clip duration. Lip-sync visible speakers; no subtitles." : '',
       $audio !== '' ? 'AUDIO DIRECTION: ' . $audio : '',
       $sound !== '' ? 'SHOT SOUND / MUSIC: ' . $sound : '',
       trim((string) $storyboard->get('after_prompt')->value) !== '' ? 'PROJECT GUIDANCE: ' . $storyboard->get('after_prompt')->value : '',
+      $prevent_audio_text ? 'OUTPUT RESTRICTION — overrides conflicting directions above: create a silent video with no spoken words, dialogue, narration, voice-over, music, sound effects, ambient audio, subtitles, captions, logos, signs, or other on-screen text.' : '',
     ]));
   }
 

@@ -123,6 +123,12 @@ final class GenerateVideoSequencesForm extends FormBase {
       '#rows' => 4,
       '#description' => $this->t('Saved for this project and included in every video generation prompt. Describe music, ambience, sound effects, dialogue, and voice direction. Audio output depends on the selected model.'),
     ];
+    $form['prevent_audio_text'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Prevent audio, narration, subtitles, and on-screen text'),
+      '#default_value' => FALSE,
+      '#description' => $this->t('For this generation, omit shot dialogue, voice direction, project and shot audio prompts. Ask the video model for a silent clip with no speech, music, sound effects, subtitles, captions, or lettering.'),
+    ];
     $form['badges'] = BadgePolicy::requestControls($this->config('ai_image_studio.settings')->getRawData());
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['generate'] = [
@@ -160,6 +166,7 @@ final class GenerateVideoSequencesForm extends FormBase {
       'duration' => (int) $form_state->getValue('duration'),
       'resolution' => (string) $form_state->getValue('resolution'),
       'prompt' => trim((string) $form_state->getValue('prompt')),
+      'prevent_audio_text' => (bool) $form_state->getValue('prevent_audio_text'),
     ];
     $this->storyboard
       ->set('video_sequence_mode', $settings['mode'])

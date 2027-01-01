@@ -30,6 +30,20 @@ try {
     }
     print "PASS: $mode preserves direction and omits full bibles.\n";
   }
+  $silent = \Drupal::service('ai_storyboard.bulk_manager')->videoPrompt($board, $shot, [
+    'mode' => 'animate',
+    'prompt' => 'Move slowly.',
+    'prevent_audio_text' => TRUE,
+  ]);
+  foreach (['Mira: Hello, 世界!', 'AUDIO DIRECTION: Quiet rain.', 'SHOT SOUND / MUSIC: Footsteps.', 'DIALOGUE SPEAKER:'] as $forbidden) {
+    if (str_contains($silent, $forbidden)) {
+      throw new RuntimeException('Silent sequence prompt retained spoken or audio content.');
+    }
+  }
+  if (!str_contains($silent, 'silent video') || !str_contains($silent, 'no spoken words') || !str_contains($silent, 'subtitles, captions')) {
+    throw new RuntimeException('Silent sequence prompt is missing its audio and text restrictions.');
+  }
+  print "PASS: silent mode omits dialogue and audio instructions and prohibits text.\n";
   if ($before !== [$board->toArray(), $scene->toArray(), $shot->toArray()]) {
     throw new RuntimeException('Prompt composition changed source entities');
   }

@@ -180,7 +180,7 @@ final class NarrativeContext {
   /**
    * Supplies video-only direction; the keyframe already carries visual bibles.
    */
-  public function videoDirection(object $shot): string {
+  public function videoDirection(object $shot, bool $includeVoice = TRUE): string {
     $parts = [];
     if ($scene = $this->scene($shot)) {
       $parts[] = 'SCENE: ' . $scene->label();
@@ -190,11 +190,13 @@ final class NarrativeContext {
         }
       }
     }
-    foreach ($this->cast($shot) as $member) {
-      if ($member->id() == $shot->get('speaker_id')->target_id) {
-        $parts[] = 'DIALOGUE SPEAKER: ' . $member->label();
-        if ($voice = trim((string) $member->get('voice_snapshot')->value)) {
-          $parts[] = 'VOICE: ' . $voice;
+    if ($includeVoice) {
+      foreach ($this->cast($shot) as $member) {
+        if ($member->id() == $shot->get('speaker_id')->target_id) {
+          $parts[] = 'DIALOGUE SPEAKER: ' . $member->label();
+          if ($voice = trim((string) $member->get('voice_snapshot')->value)) {
+            $parts[] = 'VOICE: ' . $voice;
+          }
         }
       }
     }
