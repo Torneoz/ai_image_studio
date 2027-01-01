@@ -16,6 +16,7 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
+use Drupal\content_translation\ContentTranslationManagerInterface;
 use Drupal\file\FileInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -30,6 +31,7 @@ final class StoryboardForm extends FormBase {
     protected ImageGenerator $imageGenerator,
     protected FileUrlGeneratorInterface $fileUrlGenerator,
     protected YouTubeTranscriptExtractor $youtubeTranscriptExtractor,
+    protected ContentTranslationManagerInterface $contentTranslationManager,
   ) {}
 
   /**
@@ -42,6 +44,7 @@ final class StoryboardForm extends FormBase {
       $container->get('ai_image_studio.generator'),
       $container->get('file_url_generator'),
       $container->get('ai_storyboard.youtube_transcript'),
+      $container->get('content_translation.manager'),
     );
   }
 
@@ -74,6 +77,34 @@ final class StoryboardForm extends FormBase {
         '#title' => $this->t('Script breakdown'),
         '#plain_text' => $breakdown_status['message'] ?? $breakdown_status['status'],
       ];
+    }
+    if ($ai_storyboard) {
+      $form['entity_actions'] = [
+        '#type' => 'actions',
+        '#weight' => -110,
+        '#attributes' => ['class' => ['ai-storyboard-entity-actions']],
+      ];
+      if ($ai_storyboard->access('update')) {
+        $form['entity_actions']['edit'] = Link::fromTextAndUrl(
+          $this->t('Edit'),
+          $ai_storyboard->toUrl('canonical'),
+        )->toRenderable();
+        $form['entity_actions']['edit']['#attributes']['class'] = ['button', 'button--primary'];
+      }
+      if ($ai_storyboard->access('delete')) {
+        $form['entity_actions']['delete'] = Link::fromTextAndUrl(
+          $this->t('Delete'),
+          $ai_storyboard->toUrl('delete-form'),
+        )->toRenderable();
+        $form['entity_actions']['delete']['#attributes']['class'] = ['button', 'button--danger'];
+      }
+      if ($this->contentTranslationManager->access($ai_storyboard)->isAllowed()) {
+        $form['entity_actions']['translate'] = Link::fromTextAndUrl(
+          $this->t('Translate'),
+          $ai_storyboard->toUrl('drupal:content-translation-overview'),
+        )->toRenderable();
+        $form['entity_actions']['translate']['#attributes']['class'] = ['button'];
+      }
     }
     $form['#attached']['library'][] = 'ai_storyboard/workspace';
     $form['project'] = ['#type' => 'details', '#title' => $this->t('Project and script'), '#open' => FALSE];
@@ -521,12 +552,6 @@ final class StoryboardForm extends FormBase {
           '#description' => $this->t('Copy this text to use the generated subtitles elsewhere. It includes every saved shot and uses screenplay dialogue when available. Save edits before refreshing it.'),
         ];
       }
-      $delete = Link::fromTextAndUrl(
-        $this->t('Delete'),
-        $ai_storyboard->toUrl('delete-form'),
-      )->toRenderable();
-      $delete['#attributes']['class'] = ['button', 'button--danger'];
-      $form['actions']['delete'] = $delete;
       $form['script_exports'] = [
         '#type' => 'details', '#title' => $this->t('Export'),
         '#open' => FALSE, '#weight' => 90,
