@@ -171,7 +171,7 @@ final class NarrationGenerateForm extends FormBase {
     $form['text_count'] = [
       '#type' => 'item',
       '#attributes' => ['id' => 'ai-narration-text-count'],
-      '#markup' => '<span data-ai-narration-character-count>' . mb_strlen($textDefault) . '</span> ' . $this->t('characters') . ' · ' . $limitLabel,
+      '#markup' => '<span data-ai-narration-character-count>' . mb_strlen($textDefault) . '</span> ' . $this->t('characters') . ' · ' . $limitLabel . '<br><span data-ai-narration-detected-language></span>',
     ];
     $form['#attached']['library'][] = 'ai_narration/character_counter';
     $form['#attached']['library'][] = 'ai_narration/audio_share';

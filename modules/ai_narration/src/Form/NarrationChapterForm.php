@@ -120,7 +120,7 @@ final class NarrationChapterForm extends ContentEntityForm {
       '#type' => 'item',
       '#weight' => -6,
       '#attributes' => ['id' => 'ai-narration-text-count'],
-      '#markup' => '<span data-ai-narration-character-count>' . mb_strlen((string) ($form_state->getValue(['text', 0, 'value']) ?? $text_element['#default_value'])) . '</span> ' . $this->t('characters') . ' · <span data-ai-narration-limit-label>' . $limit_label . '</span><br><span data-ai-narration-estimate></span>',
+      '#markup' => '<span data-ai-narration-character-count>' . mb_strlen((string) ($form_state->getValue(['text', 0, 'value']) ?? $text_element['#default_value'])) . '</span> ' . $this->t('characters') . ' · <span data-ai-narration-limit-label>' . $limit_label . '</span><br><span data-ai-narration-estimate></span><br><span data-ai-narration-detected-language></span>',
     ];
     $form['#attached']['library'][] = 'ai_narration/character_counter';
     $form['#attached']['drupalSettings']['aiNarration']['estimateLimit'] = $limit !== NULL ? min($limit, max(100, (int) ($project->get('max_input_characters')->value ?: $limit))) : 4096;
