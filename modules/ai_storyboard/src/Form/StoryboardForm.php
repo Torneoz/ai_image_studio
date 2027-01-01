@@ -715,11 +715,28 @@ final class StoryboardForm extends FormBase {
   /** Opens the selected source or translated version of the current project. */
   public function openTranslation(array &$form, FormStateInterface $form_state): void {
     $id = (int) $form_state->get('storyboard_id');
+    if (!$id) {
+      $route_board = \Drupal::routeMatch()->getParameter('ai_storyboard');
+      if (is_object($route_board) && method_exists($route_board, 'id')) {
+        $id = (int) $route_board->id();
+      }
+      elseif (is_numeric($route_board)) {
+        $id = (int) $route_board;
+      }
+    }
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
-    // The selector is nested in the entity_actions container, so retrieve its
-    // submitted value using the full Form API parents path.
-    $langcode = (string) $form_state->getValue(['entity_actions', 'translation_language']);
-    if (!$board || !$langcode || !$this->languageManager->getLanguage($langcode)) {
+    // Form API flattens values from containers unless #tree is enabled.
+    $langcode = $form_state->getValue('translation_language');
+    if (!is_string($langcode) || $langcode === '') {
+      $langcode = $form_state->getValue(['entity_actions', 'translation_language']);
+    }
+    $langcode = is_string($langcode) ? trim($langcode) : '';
+    if (!$board) {
+      $this->messenger()->addError($this->t('The storyboard could not be loaded. Reload the page and try again.'));
+      $form_state->setRebuild();
+      return;
+    }
+    if (!$langcode || !$this->languageManager->getLanguage($langcode)) {
       $this->messenger()->addError($this->t('That project language is no longer available.'));
       $form_state->setRebuild();
       return;
