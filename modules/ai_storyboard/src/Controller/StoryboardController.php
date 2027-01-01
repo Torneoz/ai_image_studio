@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\ai_storyboard\Controller;
 
+use Drupal\content_translation\ContentTranslationManagerInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -18,6 +19,7 @@ final class StoryboardController extends ControllerBase {
   public function __construct(
     EntityTypeManagerInterface $entityTypeManager,
     private readonly DateFormatterInterface $dateFormatter,
+    private readonly ContentTranslationManagerInterface $contentTranslationManager,
   ) {
     $this->entityTypeManager = $entityTypeManager;
   }
@@ -25,7 +27,7 @@ final class StoryboardController extends ControllerBase {
   /**
    * {@inheritdoc} */
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('entity_type.manager'), $container->get('date.formatter'));
+    return new static($container->get('entity_type.manager'), $container->get('date.formatter'), $container->get('content_translation.manager'));
   }
 
   /**
@@ -39,6 +41,23 @@ final class StoryboardController extends ControllerBase {
     $rows = [];
     foreach ($boards as $board) {
       $shot_count = $this->entityTypeManager->getStorage('ai_storyboard_shot')->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->count()->execute();
+      $operations = [
+        'edit' => [
+          'title' => $this->t('Edit'),
+          'url' => $board->toUrl(),
+        ],
+        'delete' => [
+          'title' => $this->t('Delete'),
+          'url' => $board->toUrl('delete-form'),
+        ],
+      ];
+      if ($this->contentTranslationManager->access($board)->isAllowed()) {
+        $operations['translate'] = [
+          'title' => $this->t('Translate'),
+          'url' => $board->toUrl('drupal:content-translation-overview'),
+          'weight' => 50,
+        ];
+      }
       $rows[] = [
         ['data' => Link::fromTextAndUrl($board->label(), $board->toUrl())->toRenderable()],
         (string) $shot_count,
@@ -47,16 +66,7 @@ final class StoryboardController extends ControllerBase {
         [
           'data' => [
             '#type' => 'operations',
-            '#links' => [
-              'edit' => [
-                'title' => $this->t('Edit'),
-                'url' => $board->toUrl(),
-              ],
-              'delete' => [
-                'title' => $this->t('Delete'),
-                'url' => $board->toUrl('delete-form'),
-              ],
-            ],
+            '#links' => $operations,
           ],
         ],
       ];
