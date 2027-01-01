@@ -105,6 +105,36 @@ final class StoryboardForm extends FormBase {
         )->toRenderable();
         $form['entity_actions']['translate']['#attributes']['class'] = ['button'];
       }
+      if ($this->contentTranslationManager->isEnabled('ai_storyboard')) {
+        $source_langcode = $ai_storyboard->getUntranslated()->language()->getId();
+        $languages = $ai_storyboard->getTranslationLanguages();
+        $translation_handler = $this->entityTypeManager->getHandler('ai_storyboard', 'translation');
+        $options = [];
+        foreach ($languages as $langcode => $language) {
+          if ($langcode !== $source_langcode && !$translation_handler->getTranslationAccess($ai_storyboard, 'update')->isAllowed()) {
+            continue;
+          }
+          $options[$langcode] = $langcode === $source_langcode
+            ? $this->t('@language (Source)', ['@language' => $language->getName()])
+            : $language->getName();
+        }
+        $form['entity_actions']['translation_language'] = [
+          '#type' => 'select',
+          '#title' => $this->t('Project translation'),
+          '#title_display' => 'invisible',
+          '#options' => $options,
+          '#default_value' => $ai_storyboard->language()->getId(),
+          '#attributes' => ['aria-label' => $this->t('Project translation')],
+        ];
+        $form['entity_actions']['open_translation'] = [
+          '#type' => 'submit',
+          '#value' => $this->t('Open'),
+          '#button_type' => 'secondary',
+          '#validate' => [],
+          '#submit' => ['::openTranslation'],
+          '#limit_validation_errors' => [],
+        ];
+      }
     }
     $form['#attached']['library'][] = 'ai_storyboard/workspace';
     $form['project'] = ['#type' => 'details', '#title' => $this->t('Project and script'), '#open' => FALSE];
@@ -669,6 +699,33 @@ final class StoryboardForm extends FormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $this->saveProject($form, $form_state);
+  }
+
+  /** Opens the selected source or translated version of the current project. */
+  public function openTranslation(array &$form, FormStateInterface $form_state): void {
+    $id = (int) $form_state->get('storyboard_id');
+    $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
+    $langcode = (string) $form_state->getValue('translation_language');
+    if (!$board || !$board->hasTranslation($langcode)) {
+      $this->messenger()->addError($this->t('That project translation is no longer available.'));
+      $form_state->setRebuild();
+      return;
+    }
+    $source_langcode = $board->getUntranslated()->language()->getId();
+    if ($langcode === $source_langcode) {
+      $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $id]);
+      return;
+    }
+    $translation_handler = $this->entityTypeManager->getHandler('ai_storyboard', 'translation');
+    if (!$translation_handler->getTranslationAccess($board, 'update')->isAllowed()) {
+      $this->messenger()->addError($this->t('You do not have permission to edit this project translation.'));
+      $form_state->setRebuild();
+      return;
+    }
+    $form_state->setRedirect('entity.ai_storyboard.content_translation_edit', [
+      'ai_storyboard' => $id,
+      'language' => $langcode,
+    ]);
   }
 
   /**
