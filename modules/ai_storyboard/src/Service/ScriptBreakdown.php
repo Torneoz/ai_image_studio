@@ -21,9 +21,9 @@ final class ScriptBreakdown {
   ) {}
 
   /** Extract individual character cards from the canonical project bible. */
-  public function characterCards(string $modelOption, string $bible, bool $skipModeration = FALSE): array {
-    if (trim($bible) === '') {
-      throw new \InvalidArgumentException('Save a character bible first.');
+  public function characterCards(string $modelOption, string $bible, string $script = '', bool $skipModeration = FALSE): array {
+    if (trim($bible) === '' && trim($script) === '') {
+      throw new \InvalidArgumentException('Save a script or character bible first.');
     }
     $parts = explode('__', $modelOption);
     if (count($parts) !== 2) {
@@ -34,8 +34,11 @@ final class ScriptBreakdown {
     if ((!$provider->isUsable() && !$this->usingPersonalProviderKeys()) || $model === '') {
       throw new \InvalidArgumentException('The selected chat model is unavailable.');
     }
-    $input = new ChatInput([new ChatMessage('user', $bible)]);
-    $input->setSystemPrompt('Extract one character card per distinct character explicitly described in the supplied character bible. Preserve names, appearance, wardrobe, distinguishing traits and voice. Do not invent identities. Return only JSON with a characters array; each entry has name, bible and voice strings.');
+    $input = new ChatInput([new ChatMessage('user', implode("\n\n", [
+      "EXISTING CHARACTER BIBLE:\n{$bible}",
+      "SCRIPT:\n{$script}",
+    ]))]);
+    $input->setSystemPrompt('Create one project character card for every distinct named story character or person discussed, introduced, or described in the supplied script and character bible. Include people discussed by an original narrator or presenter even when they are not physically present in the shot breakdown. Do not create a card for a narrator or presenter unless they are themselves a named story subject. Preserve names and use only supported appearance, wardrobe, distinguishing traits, relationships, and voice details. If visual details are missing, state that they are unspecified and avoid inventing distinctive traits. Return only JSON with a characters array; each entry has name, bible and voice strings.');
     $tags = ['ai_storyboard'];
     if ($parts[0] === 'openai' && $skipModeration) {
       $tags[] = 'skip_moderation';

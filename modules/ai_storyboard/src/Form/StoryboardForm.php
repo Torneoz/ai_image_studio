@@ -525,7 +525,7 @@ final class StoryboardForm extends FormBase {
         '#value' => $this->t('Generate Character Cards'),
         '#submit' => ['::generateCharacterCards'],
         '#limit_validation_errors' => [],
-        '#access' => $ai_storyboard->access('update') && (bool) $ai_storyboard->get('character_bible')->value,
+        '#access' => $ai_storyboard->access('update') && (trim((string) $ai_storyboard->get('character_bible')->value) !== '' || trim((string) $ai_storyboard->get('script')->value) !== ''),
       ];
       $form['storyboard_actions']['buttons']['story']['scene_cards'] = [
         '#type' => 'submit',
@@ -865,7 +865,12 @@ final class StoryboardForm extends FormBase {
       return;
     }
     try {
-      $cards = $this->breakdown->characterCards((string) $board->get('chat_model')->value, (string) $board->get('character_bible')->value, (bool) $board->get('skip_moderation')->value);
+      $cards = $this->breakdown->characterCards(
+        (string) $board->get('chat_model')->value,
+        (string) $board->get('character_bible')->value,
+        (string) $board->get('script')->value,
+        (bool) $board->get('skip_moderation')->value,
+      );
       $storage = $this->entityTypeManager->getStorage('ai_storyboard_cast');
       $names = [];
       foreach ($storage->loadByProperties(['storyboard_id' => $board->id()]) as $cast) {
@@ -909,7 +914,7 @@ final class StoryboardForm extends FormBase {
         }
       }
       if ($count === 0 && $updated === 0) {
-        $this->messenger()->addWarning($this->t('No valid character cards were returned. Check that the character bible names at least one character and try again.'));
+        $this->messenger()->addWarning($this->t('No valid character cards were returned. Check that the Script or Character Bible names the characters you want to include, then try again.'));
       }
       else {
         $this->messenger()->addStatus($this->t('Character cards refreshed. Created @created and replaced @updated existing cards. Generated @portraits portraits, with @failed failures.', ['@created' => $count, '@updated' => $updated, '@portraits' => $portrait_successes, '@failed' => $portrait_failures]));
