@@ -106,17 +106,18 @@ final class ImageGenerator {
         // temporarily unavailable. Providers without one remain omitted.
       }
     }
-    $seen_labels = [];
-    $deduplicated = [];
+    $label_counts = [];
     foreach ($options as $value => $label) {
       $label_key = (string) $label;
-      if (isset($seen_labels[$label_key])) {
-        continue;
-      }
-      $seen_labels[$label_key] = TRUE;
-      $deduplicated[$value] = $label;
+      $label_counts[$label_key] = ($label_counts[$label_key] ?? 0) + 1;
     }
-    return $deduplicated;
+    foreach ($options as $value => &$label) {
+      if ($label_counts[(string) $label] > 1) {
+        $label .= ' (' . $value . ')';
+      }
+    }
+    unset($label);
+    return $options;
   }
 
   /**

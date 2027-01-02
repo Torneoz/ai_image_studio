@@ -17,8 +17,10 @@ $checks = [
   str_contains($provider, 'ImageToImageOutput'),
   str_contains($module, 'hook_ai_provider_info_alter'),
   str_contains($module, 'GeminiImageProvider::class'),
-  str_contains($generator, '$seen_labels'),
-  str_contains($generator, '$deduplicated'),
+  str_contains($generator, '$label_counts'),
+  str_contains($generator, '$label_counts[(string) $label] > 1'),
+  str_contains($generator, '$label .='),
+  !str_contains($generator, '$deduplicated'),
 ];
 
 if (in_array(FALSE, $checks, TRUE)) {
