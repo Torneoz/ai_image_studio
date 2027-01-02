@@ -12,6 +12,7 @@ use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\file\FileInterface;
 use Drupal\user\EntityOwnerInterface;
 use Drupal\user\EntityOwnerTrait;
 
@@ -169,6 +170,13 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
       ->setLabel(new TranslatableMarkup('Last generated full MP4'))
       ->setDescription(new TranslatableMarkup('The most recently rendered storyboard MP4.'))
       ->setSetting('target_type', 'file');
+    $fields['finished_video'] = BaseFieldDefinition::create('entity_reference')
+      ->setLabel(new TranslatableMarkup('Finished MP4'))
+      ->setDescription(new TranslatableMarkup('The latest finished MP4 rendered for this Storyboard translation.'))
+      ->setSetting('target_type', 'file')
+      ->setTranslatable(TRUE)
+      ->setDisplayOptions('view', ['label' => 'above', 'type' => 'file_default', 'weight' => 12])
+      ->setDisplayConfigurable('view', TRUE);
     $fields['studio_session_id'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Image Studio session'))->setSetting('target_type', 'ai_image_studio_session');
     $fields['status'] = BaseFieldDefinition::create('list_string')->setLabel(new TranslatableMarkup('Status'))->setSettings(['allowed_values' => ['draft' => 'Draft', 'in_review' => 'In review', 'approved' => 'Approved']])->setDefaultValue('draft');
     $fields['created'] = BaseFieldDefinition::create('created')->setLabel(new TranslatableMarkup('Created'));
@@ -203,6 +211,19 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
       $candidate = substr($base, 0, 100 - strlen($ending)) . $ending;
     }
     $this->set('machine_name', $candidate);
+  }
+
+  /** Returns this translation's finished MP4, with source-only legacy fallback. */
+  public function getFinishedVideo(): ?FileInterface {
+    if ($this->hasField('finished_video') && ($file = $this->get('finished_video')->entity) instanceof FileInterface) {
+      return $file;
+    }
+    if ($this->language()->getId() === $this->getUntranslated()->language()->getId()
+      && $this->hasField('last_rendered_video')
+      && ($file = $this->get('last_rendered_video')->entity) instanceof FileInterface) {
+      return $file;
+    }
+    return NULL;
   }
 
 }

@@ -260,7 +260,7 @@ final class StoryboardExportController extends ControllerBase {
     }
     batch_set([
       'title' => $this->t('Rendering storyboard MP4 — @title', ['@title' => $ai_storyboard->label()]),
-      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE, TRUE, $transition, $audioSource]]],
+      'operations' => [[[self::class, 'renderStep'], [$id, $token, $durationMode, TRUE, TRUE, TRUE, $transition, $audioSource, $ai_storyboard->language()->getId()]]],
       'finished' => [self::class, 'renderFinished'],
     ]);
     // The export itself uses only saved shot media and FFmpeg. Mark the
@@ -275,7 +275,7 @@ final class StoryboardExportController extends ControllerBase {
     return rtrim(\Drupal::service('file_system')->getTempDirectory(), '/') . '/ai-storyboard-render-' . $token;
   }
 
-  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeClipAudio, bool $includeSubtitles, string $transition, string $audioSource, array &$context): void {
+  public static function renderStep($id, string $token, string $durationMode, bool $includeAudio, bool $includeClipAudio, bool $includeSubtitles, string $transition, string $audioSource, string $langcode, array &$context): void {
     // A batch request may spend longer in FFmpeg than PHP's configured web
     // request limit. Each render step is bounded by its FFmpeg timeout, so do
     // not let the PHP execution limit kill the process first.
@@ -287,9 +287,12 @@ final class StoryboardExportController extends ControllerBase {
       if (!$board || !$board->access('view')) {
         throw new \RuntimeException('Storyboard unavailable.');
       }
+      if ($langcode !== '' && $board->hasTranslation($langcode)) {
+        $board = $board->getTranslation($langcode);
+      }
       $state = &$context['sandbox'];
       if (!$state) {
-        $frames = $controller->timelineFrames($board);
+        $frames = $controller->timelineFrames($board, $langcode);
         $specificDuration = NULL;
         if (preg_match('/^specific:(\d+)$/D', $durationMode, $durationMatch)) {
           $specificDuration = (float) $durationMatch[1];
@@ -558,7 +561,7 @@ final class StoryboardExportController extends ControllerBase {
         }
       }
       \Drupal::service('tempstore.private')->get('ai_storyboard_export')->set($token, $id);
-      $context['results'] = [$id, $token];
+      $context['results'][] = ['id' => (int) $id, 'token' => $token, 'langcode' => $langcode];
       $context['finished'] = 1;
     }
     catch (\Throwable $e) {
@@ -566,7 +569,7 @@ final class StoryboardExportController extends ControllerBase {
       if (is_dir($dir)) {
         \Drupal::service('file_system')->deleteRecursive($dir);
       }
-      $context['results'] = [];
+      $context['results'][] = ['id' => (int) $id, 'langcode' => $langcode, 'error' => $e->getMessage()];
       $context['finished'] = 1;
     }
   }
@@ -642,15 +645,35 @@ final class StoryboardExportController extends ControllerBase {
       \Drupal::messenger()->addError(t('MP4 rendering failed. Check the Drupal log for details.'));
       return;
     }
-    [$id, $token] = $results;
-    $board = \Drupal::entityTypeManager()->getStorage('ai_storyboard')->load($id);
-    $rendered_path = self::directory($token) . '/result.mp4';
-    if ($board && is_file($rendered_path)) {
+    foreach ($results as $result) {
+      $id = (int) ($result['id'] ?? 0);
+      $langcode = (string) ($result['langcode'] ?? '');
+      if (!empty($result['error'])) {
+        \Drupal::messenger()->addError(t('The @language MP4 could not be rendered: @error', [
+          '@language' => $langcode,
+          '@error' => $result['error'],
+        ]));
+        continue;
+      }
+      $token = (string) ($result['token'] ?? '');
+      if (!$id || $token === '') {
+        continue;
+      }
+      $board = \Drupal::entityTypeManager()->getStorage('ai_storyboard')->load($id);
+      $rendered_path = self::directory($token) . '/result.mp4';
+      if (!$board || !is_file($rendered_path)) {
+        \Drupal::messenger()->addError(t('The @language MP4 could not be saved.', ['@language' => $langcode]));
+        continue;
+      }
       try {
+        $translation = $langcode !== '' && $board->hasTranslation($langcode)
+          ? $board->getTranslation($langcode)
+          : $board->getUntranslated();
         $directory = 'private://ai-storyboard-exports/' . $board->get('machine_name')->value;
         $file_system = \Drupal::service('file_system');
         $file_system->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
-        $uri = $directory . '/' . $board->get('machine_name')->value . '-latest.mp4';
+        $safe_langcode = preg_replace('/[^a-z0-9_-]+/i', '-', $translation->language()->getId());
+        $uri = $directory . '/' . $board->get('machine_name')->value . '-' . $safe_langcode . '-latest.mp4';
         $file_system->copy($rendered_path, $uri, \Drupal\Core\File\FileExists::Replace);
         $files = \Drupal::entityTypeManager()->getStorage('file')->loadByProperties(['uri' => $uri]);
         $file = reset($files);
@@ -658,14 +681,28 @@ final class StoryboardExportController extends ControllerBase {
           $file = \Drupal\file\Entity\File::create(['uri' => $uri, 'filename' => basename($uri), 'status' => 1]);
         }
         $file->set('status', 1)->save();
-        $board->set('last_rendered_video', $file->id())->save();
+        $translation->set('finished_video', $file->id());
+        if ($translation->language()->getId() === $board->getUntranslated()->language()->getId()) {
+          $translation->set('last_rendered_video', $file->id());
+        }
+        $translation->save();
+        $url = \Drupal\Core\Url::fromRoute('ai_storyboard.rendered_video', ['ai_storyboard' => $id, 'token' => $token], [
+          'query' => ['langcode' => $translation->language()->getId()],
+        ]);
+        \Drupal::messenger()->addStatus(t('@language MP4 is ready. <a href=":url">Download MP4</a> within 24 hours.', [
+          '@language' => $translation->language()->getName(),
+          ':url' => $url->toString(),
+        ]));
       }
       catch (\Throwable $exception) {
-        \Drupal::logger('ai_storyboard')->error('Unable to persist last rendered MP4 for project @id: @error', ['@id' => $id, '@error' => $exception->getMessage()]);
+        \Drupal::logger('ai_storyboard')->error('Unable to persist @language MP4 for project @id: @error', [
+          '@language' => $langcode,
+          '@id' => $id,
+          '@error' => $exception->getMessage(),
+        ]);
+        \Drupal::messenger()->addError(t('The @language MP4 was rendered but could not be saved to the Storyboard.', ['@language' => $langcode]));
       }
     }
-    $url = \Drupal\Core\Url::fromRoute('ai_storyboard.rendered_video', ['ai_storyboard' => $id, 'token' => $token]);
-    \Drupal::messenger()->addStatus(t('Export ready. <a href=":url">Download MP4</a> within 24 hours.', [':url' => $url->toString()]));
   }
 
   public function renderedVideo(object $ai_storyboard, string $token): BinaryFileResponse {
@@ -675,14 +712,22 @@ final class StoryboardExportController extends ControllerBase {
       throw new NotFoundHttpException();
     }
     $response = new BinaryFileResponse($path, 200, [], FALSE);
-    $response->setContentDisposition('attachment', $this->projectFilename($ai_storyboard) . '-animatic.mp4');
+    $langcode = (string) \Drupal::request()->query->get('langcode', $ai_storyboard->language()->getId());
+    $language_suffix = preg_replace('/[^a-z0-9_-]+/i', '-', $langcode);
+    $response->setContentDisposition('attachment', $this->projectFilename($ai_storyboard) . '-' . $language_suffix . '-animatic.mp4');
     $response->headers->set('Cache-Control', 'private, no-store');
     return $response;
   }
 
   /** Serves the storyboard project's last generated full MP4. */
   public function lastRenderedVideo(object $ai_storyboard): BinaryFileResponse {
-    $file = $ai_storyboard->get('last_rendered_video')->entity;
+    $langcode = (string) \Drupal::request()->query->get('langcode', $ai_storyboard->language()->getId());
+    if ($langcode !== '' && $ai_storyboard->hasTranslation($langcode)) {
+      $ai_storyboard = $ai_storyboard->getTranslation($langcode);
+    }
+    $file = method_exists($ai_storyboard, 'getFinishedVideo')
+      ? $ai_storyboard->getFinishedVideo()
+      : $ai_storyboard->get('last_rendered_video')->entity;
     if (!$file || !is_file($file->getFileUri() ? \Drupal::service('file_system')->realpath($file->getFileUri()) : FALSE)) {
       throw new NotFoundHttpException();
     }
@@ -729,7 +774,7 @@ final class StoryboardExportController extends ControllerBase {
   /**
    * Loads keyframes or preferred completed videos in storyboard order.
    */
-  private function frames(object $storyboard, bool $prefer_video = FALSE): array {
+  private function frames(object $storyboard, bool $prefer_video = FALSE, ?string $langcode = NULL): array {
     $shot_storage = $this->storyboardEntityTypeManager->getStorage('ai_storyboard_shot');
     $shot_ids = $shot_storage->getQuery()
       ->accessCheck(FALSE)
@@ -739,6 +784,9 @@ final class StoryboardExportController extends ControllerBase {
       ->execute();
     $frames = [];
     foreach ($shot_storage->loadMultiple($shot_ids) as $shot) {
+      if ($langcode !== NULL && $shot->hasTranslation($langcode)) {
+        $shot = $shot->getTranslation($langcode);
+      }
       if ($prefer_video) {
         $video_turn = $shot->get('video_turn_id')->entity;
         $video = $video_turn?->get('video')->entity;
@@ -764,8 +812,8 @@ final class StoryboardExportController extends ControllerBase {
   }
 
   /** Adds clip durations and stream metadata to the ordered storyboard frames. */
-  private function timelineFrames(object $storyboard): array {
-    $frames = $this->frames($storyboard, TRUE);
+  private function timelineFrames(object $storyboard, ?string $langcode = NULL): array {
+    $frames = $this->frames($storyboard, TRUE, $langcode);
     foreach ($frames as &$frame) {
       $frame['duration'] = max(0.1, (float) $frame['shot']->get('duration')->value);
       $frame['audio'] = FALSE;
@@ -795,9 +843,9 @@ final class StoryboardExportController extends ControllerBase {
   }
 
   /** Builds a complete subtitle timeline, including shots without media yet. */
-  private function subtitleTimelineFrames(object $storyboard): array {
+  private function subtitleTimelineFrames(object $storyboard, ?string $langcode = NULL): array {
     $rendered = [];
-    foreach ($this->timelineFrames($storyboard) as $frame) {
+    foreach ($this->timelineFrames($storyboard, $langcode) as $frame) {
       $rendered[(string) $frame['shot']->id()] = $frame;
     }
 
@@ -810,6 +858,9 @@ final class StoryboardExportController extends ControllerBase {
       ->execute();
     $frames = [];
     foreach ($storage->loadMultiple($ids) as $shot) {
+      if ($langcode !== NULL && $shot->hasTranslation($langcode)) {
+        $shot = $shot->getTranslation($langcode);
+      }
       $id = (string) $shot->id();
       $frames[] = $rendered[$id] ?? [
         'shot' => $shot,

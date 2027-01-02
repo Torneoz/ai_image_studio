@@ -58,7 +58,9 @@ final class YouTubeVideoUploader {
       throw new \RuntimeException('YouTube upload OAuth is not configured. Configure YOUTUBE_OAUTH_CLIENT_ID, YOUTUBE_OAUTH_CLIENT_SECRET, and YOUTUBE_OAUTH_REFRESH_TOKEN.');
     }
 
-    $file = $storyboard->get('last_rendered_video')->entity;
+    $file = method_exists($storyboard, 'getFinishedVideo')
+      ? $storyboard->getFinishedVideo()
+      : $storyboard->get('last_rendered_video')->entity;
     if (!$file instanceof FileInterface) {
       throw new \RuntimeException('Generate and download an MP4 before uploading it to YouTube.');
     }

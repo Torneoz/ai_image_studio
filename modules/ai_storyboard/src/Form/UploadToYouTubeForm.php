@@ -35,7 +35,10 @@ final class UploadToYouTubeForm extends FormBase {
   /** {@inheritdoc} */
   public function buildForm(array $form, FormStateInterface $form_state, ?object $ai_storyboard = NULL): array {
     $form['storyboard_id'] = ['#type' => 'value', '#value' => $ai_storyboard?->id()];
-    $latest = $ai_storyboard?->get('last_rendered_video')->entity;
+    $form['langcode'] = ['#type' => 'value', '#value' => $ai_storyboard?->language()->getId()];
+    $latest = $ai_storyboard && method_exists($ai_storyboard, 'getFinishedVideo')
+      ? $ai_storyboard->getFinishedVideo()
+      : $ai_storyboard?->get('last_rendered_video')->entity;
     $ready = TRUE;
     if (!$latest) {
       $form['no_video'] = [
@@ -135,6 +138,10 @@ final class UploadToYouTubeForm extends FormBase {
     if (!$storyboard || !$storyboard->access('update')) {
       $this->messenger()->addError($this->t('You do not have permission to upload this storyboard.'));
       return;
+    }
+    $langcode = (string) $form_state->getValue('langcode');
+    if ($langcode !== '' && $storyboard->hasTranslation($langcode)) {
+      $storyboard = $storyboard->getTranslation($langcode);
     }
     try {
       $videoId = $this->uploader->upload(

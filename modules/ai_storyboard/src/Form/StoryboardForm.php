@@ -476,7 +476,9 @@ final class StoryboardForm extends FormBase {
           '#attributes' => ['class' => ['ai-storyboard-project-actions__buttons']],
         ],
       ];
-      $latest_video = $ai_storyboard->get('last_rendered_video')->entity;
+      $latest_video = method_exists($ai_storyboard, 'getFinishedVideo')
+        ? $ai_storyboard->getFinishedVideo()
+        : $ai_storyboard->get('last_rendered_video')->entity;
       $form['last_rendered_video_output'] = [
         '#type' => 'details',
         '#title' => $this->t('Last generated full MP4'),
@@ -485,7 +487,9 @@ final class StoryboardForm extends FormBase {
         '#attributes' => ['class' => ['ai-storyboard-last-rendered-video']],
       ];
       if ($latest_video) {
-        $latest_video_url = Url::fromRoute('ai_storyboard.last_rendered_video', ['ai_storyboard' => $ai_storyboard->id()]);
+        $latest_video_url = Url::fromRoute('ai_storyboard.last_rendered_video', ['ai_storyboard' => $ai_storyboard->id()], [
+          'query' => ['langcode' => $ai_storyboard->language()->getId()],
+        ]);
         $form['last_rendered_video_output']['player'] = [
           '#type' => 'html_tag',
           '#tag' => 'video',

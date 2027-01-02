@@ -46,6 +46,20 @@ final class StoryboardVideoExportForm extends FormBase {
       '#title' => $this->t('MP4 export settings'),
       '#tree' => TRUE,
     ];
+    $current_langcode = $ai_storyboard->language()->getId();
+    $language_options = [];
+    foreach ($ai_storyboard->getTranslationLanguages() as $langcode => $language) {
+      $language_options[$langcode] = $langcode === $current_langcode
+        ? $this->t('@language (current)', ['@language' => $language->getName()])
+        : $language->getName();
+    }
+    $form['settings']['languages'] = [
+      '#type' => 'checkboxes',
+      '#title' => $this->t('Languages to render'),
+      '#options' => $language_options,
+      '#default_value' => [$current_langcode],
+      '#description' => $this->t('Select the current language only or choose multiple translations. A separate Finished MP4 will be created for each selected language.'),
+    ];
     $duration_options = [
       'visual' => $shot_label,
       'specific' => $this->t('Specific length'),
@@ -215,6 +229,10 @@ final class StoryboardVideoExportForm extends FormBase {
   /** {@inheritdoc} */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     parent::validateForm($form, $form_state);
+    $selected_languages = array_filter((array) $form_state->getValue(['settings', 'languages']));
+    if ($selected_languages === []) {
+      $form_state->setErrorByName('settings][languages', $this->t('Select at least one language to render.'));
+    }
     $duration_mode = (string) $form_state->getValue(['settings', 'duration']);
     if ($duration_mode === 'audio') {
       $id = (int) $form_state->getValue('storyboard_id');
@@ -255,10 +273,22 @@ final class StoryboardVideoExportForm extends FormBase {
     if (!array_key_exists($transition, \Drupal\ai_storyboard\Entity\Storyboard::SHOT_TRANSITIONS)) {
       $transition = 'none';
     }
-    $token = bin2hex(random_bytes(16));
+    $selected_languages = array_values(array_filter((array) $form_state->getValue(['settings', 'languages'])));
+    $storyboard = \Drupal::entityTypeManager()->getStorage('ai_storyboard')->load($id);
+    $available_languages = $storyboard ? array_keys($storyboard->getTranslationLanguages()) : [];
+    $selected_languages = array_values(array_intersect($selected_languages, $available_languages));
+    if ($selected_languages === []) {
+      $this->messenger()->addError($this->t('Select at least one available Storyboard language to render.'));
+      return;
+    }
+    $operations = [];
+    foreach ($selected_languages as $langcode) {
+      $token = bin2hex(random_bytes(16));
+      $operations[] = [StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_clip_audio, $include_subtitles, $transition, $audio_source, $langcode]];
+    }
     batch_set([
-      'title' => $this->t('Rendering storyboard MP4'),
-      'operations' => [[StoryboardExportController::class . '::renderStep', [$id, $token, $duration, $include_audio, $include_clip_audio, $include_subtitles, $transition, $audio_source]]],
+      'title' => $this->t('Rendering storyboard MP4s'),
+      'operations' => $operations,
       'finished' => [StoryboardExportController::class, 'renderFinished'],
     ]);
     $redirect = Url::fromRoute('entity.ai_storyboard.canonical', ['ai_storyboard' => $id]);
