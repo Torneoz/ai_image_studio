@@ -23,6 +23,7 @@ $checks = [
   str_contains($storyboard_form, "content_translation_edit"),
   str_contains($storyboard_form, "'#parents' => ['translation_language']"),
   str_contains($storyboard_form, "\$user_input['translation_language']"),
+  str_contains($storyboard_form, "toUrl('edit-form', ['language' => \$language])"),
 ];
 
 if (in_array(FALSE, $checks, TRUE)) {

@@ -798,10 +798,19 @@ final class StoryboardForm extends FormBase {
       return;
     }
     if ($has_translation) {
-      $form_state->setRedirect('entity.ai_storyboard.content_translation_edit', [
-        'ai_storyboard' => $id,
-        'language' => $langcode,
-      ], ['language' => $language]);
+      if ($board->access('update')) {
+        // Drupal deliberately denies the dedicated translation-edit route to
+        // users who can edit the entity itself. Send editors to the ordinary
+        // entity form with the target language negotiated in the URL.
+        $translated_board = $board->getTranslation($langcode);
+        $form_state->setRedirectUrl($translated_board->toUrl('edit-form', ['language' => $language]));
+      }
+      else {
+        $form_state->setRedirect('entity.ai_storyboard.content_translation_edit', [
+          'ai_storyboard' => $id,
+          'language' => $langcode,
+        ], ['language' => $language]);
+      }
     }
     else {
       $form_state->setRedirect('entity.ai_storyboard.content_translation_add', [
