@@ -23,6 +23,7 @@ use Drupal\user\EntityOwnerTrait;
   id: 'ai_storyboard',
   label: new TranslatableMarkup('AI Storyboard'),
   label_collection: new TranslatableMarkup('AI Storyboards'),
+  translatable: TRUE,
   handlers: [
     'access' => 'Drupal\ai_storyboard\Access\StoryboardAccessControlHandler',
     'views_data' => StoryboardViewsData::class,
@@ -89,6 +90,7 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
     $fields['title'] = BaseFieldDefinition::create('string')
       ->setLabel(new TranslatableMarkup('Title'))
       ->setRequired(TRUE)
+      ->setTranslatable(TRUE)
       ->setSetting('max_length', 255)
       ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 0]);
     $fields['localised_title'] = BaseFieldDefinition::create('string')
@@ -106,6 +108,7 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
     $fields['script'] = BaseFieldDefinition::create('string_long')
       ->setLabel(new TranslatableMarkup('Script'))
       ->setRequired(TRUE)
+      ->setTranslatable(TRUE)
       ->setDisplayOptions('form', ['type' => 'string_textarea', 'weight' => 1]);
     $fields['script_entity_id'] = BaseFieldDefinition::create('entity_reference')
       ->setLabel(new TranslatableMarkup('ScriptWriter document'))
@@ -144,6 +147,7 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
     $fields['audio_media'] = BaseFieldDefinition::create('entity_reference')
       ->setLabel(new TranslatableMarkup('Audio media'))
       ->setDescription(new TranslatableMarkup('Optional Audio media item associated with this storyboard project.'))
+      ->setTranslatable(TRUE)
       ->setSetting('target_type', 'media')
       ->setSetting('handler', 'default:media')
       ->setSetting('handler_settings', ['target_bundles' => ['audio' => 'audio']])

@@ -13,6 +13,11 @@ $storyboard_form = file_get_contents($root . '/src/Form/StoryboardForm.php');
 $checks = [
   str_contains($entity, "\$fields['finished_video']"),
   str_contains($entity, '->setTranslatable(TRUE)'),
+  str_contains($entity, 'translatable: TRUE'),
+  str_contains($entity, "\$fields['script']"),
+  str_contains($entity, "\$fields['audio_media']"),
+  str_contains($install, 'function ai_storyboard_update_10031'),
+  str_contains(file_get_contents($root . '/src/Entity/StoryboardShot.php'), 'translatable: TRUE'),
   str_contains($entity, 'function getFinishedVideo()'),
   str_contains($export_form, "'#type' => 'checkboxes'"),
   str_contains($export_form, "StoryboardExportController::class . '::renderStep'"),
@@ -24,6 +29,8 @@ $checks = [
   str_contains($storyboard_form, "'#parents' => ['translation_language']"),
   str_contains($storyboard_form, "\$user_input['translation_language']"),
   str_contains($storyboard_form, "toUrl('edit-form', ['language' => \$language])"),
+  str_contains($storyboard_form, "\$form_state->set('storyboard_langcode'"),
+  str_contains($storyboard_form, "\$board = \$board->getTranslation(\$langcode)"),
   str_contains($export_controller, 'apad=whole_dur=%.6F,atrim=duration=%.6F'),
 ];
 

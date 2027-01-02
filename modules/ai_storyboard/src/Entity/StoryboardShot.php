@@ -17,6 +17,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 #[ContentEntityType(
   id: 'ai_storyboard_shot',
   label: new TranslatableMarkup('Storyboard shot'),
+  translatable: TRUE,
   handlers: [
     'access' => 'Drupal\ai_storyboard\Access\StoryboardShotAccessControlHandler',
     'views_data' => StoryboardShotViewsData::class,
@@ -55,9 +56,9 @@ final class StoryboardShot extends ContentEntityBase {
     $fields['speaker_id'] = BaseFieldDefinition::create('entity_reference')
       ->setLabel(new TranslatableMarkup('Dialogue speaker'))->setSetting('target_type', 'ai_storyboard_cast');
     $fields['shot_number'] = BaseFieldDefinition::create('integer')->setLabel(new TranslatableMarkup('Shot'))->setSetting('unsigned', TRUE);
-    $fields['title'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Title'))->setRequired(TRUE)->setSetting('max_length', 255);
+    $fields['title'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Title'))->setRequired(TRUE)->setTranslatable(TRUE)->setSetting('max_length', 255);
     $fields['action'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Action'));
-    $fields['dialogue'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Dialogue / voice-over'));
+    $fields['dialogue'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Dialogue / voice-over'))->setTranslatable(TRUE);
     $fields['characters_present'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Characters visible in shot'));
     $fields['audio'] = BaseFieldDefinition::create('string_long')->setLabel(new TranslatableMarkup('Sound / music'));
     $fields['shot_size'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Shot size'))->setSetting('max_length', 80);

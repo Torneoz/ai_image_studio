@@ -614,3 +614,34 @@ function ai_storyboard_update_10030(array &$sandbox): void {
     ? 1
     : min(1, $sandbox['processed'] / $sandbox['total']);
 }
+
+/** Enables localized Storyboard scripts, audio, and shot dialogue fields. */
+function ai_storyboard_update_10031(array &$sandbox): void {
+  $entity_type_ids = ['ai_storyboard', 'ai_storyboard_shot'];
+  $sandbox['entity_type_ids'] ??= $entity_type_ids;
+  $sandbox['entity_type_index'] ??= 0;
+  $sandbox['entity_type_progress'] ??= [];
+
+  $definition_updates = \Drupal::entityDefinitionUpdateManager();
+  $entity_type_manager = \Drupal::entityTypeManager();
+  $field_manager = \Drupal::service('entity_field.manager');
+
+  while ($sandbox['entity_type_index'] < count($sandbox['entity_type_ids'])) {
+    $entity_type_id = $sandbox['entity_type_ids'][$sandbox['entity_type_index']];
+    $entity_type = $entity_type_manager->getDefinition($entity_type_id);
+    $sandbox['entity_type_progress'][$entity_type_id] ??= [];
+    $definition_updates->updateFieldableEntityType(
+      $entity_type,
+      $field_manager->getFieldStorageDefinitions($entity_type_id),
+      $sandbox['entity_type_progress'][$entity_type_id],
+    );
+    $progress = (float) ($sandbox['entity_type_progress'][$entity_type_id]['#finished'] ?? 1);
+    if ($progress < 1) {
+      $sandbox['#finished'] = min(0.99, ($sandbox['entity_type_index'] + $progress) / count($sandbox['entity_type_ids']));
+      return;
+    }
+    $sandbox['entity_type_index']++;
+  }
+
+  $sandbox['#finished'] = 1;
+}

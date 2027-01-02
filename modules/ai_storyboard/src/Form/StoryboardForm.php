@@ -69,6 +69,7 @@ final class StoryboardForm extends FormBase {
    * {@inheritdoc} */
   public function buildForm(array $form, FormStateInterface $form_state, ?object $ai_storyboard = NULL): array {
     $form_state->set('storyboard_id', $ai_storyboard?->id());
+    $form_state->set('storyboard_langcode', $ai_storyboard?->language()->getId());
     $breakdown_status = $ai_storyboard
       ? \Drupal::keyValue('ai_storyboard.breakdown')->get($ai_storyboard->id(), [])
       : [];
@@ -1267,7 +1268,7 @@ final class StoryboardForm extends FormBase {
     $board = $this->loadOrCreate($form_state);
     if ($form_state->get('storyboard_id')) {
       $this->messenger()->addStatus($this->t('The storyboard project has been saved.'));
-      $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $board->id()]);
+      $form_state->setRedirectUrl($board->toUrl('canonical', ['language' => $board->language()]));
       return;
     }
     $this->runBreakdown($board, $form_state);
@@ -1394,6 +1395,10 @@ final class StoryboardForm extends FormBase {
     }
     try {
       $controller = \Drupal\ai_storyboard\Controller\StoryboardExportController::create(\Drupal::getContainer());
+      $langcode = (string) $form_state->get('storyboard_langcode');
+      if ($langcode !== '' && $board->hasTranslation($langcode)) {
+        $board = $board->getTranslation($langcode);
+      }
       $subtitles = $controller->buildSubtitlePreview($board);
       if ($subtitles === '') {
         $this->messenger()->addError($this->t('No dialogue was found in the saved shots or screenplay.'));
@@ -1413,6 +1418,10 @@ final class StoryboardForm extends FormBase {
   private function loadOrCreate(FormStateInterface $form_state): object {
     $storage = $this->entityTypeManager->getStorage('ai_storyboard');
     $board = $form_state->get('storyboard_id') ? $storage->load($form_state->get('storyboard_id')) : $storage->create(['uid' => $this->currentUser()->id()]);
+    $langcode = (string) $form_state->get('storyboard_langcode');
+    if ($board && $langcode !== '' && $board->hasTranslation($langcode)) {
+      $board = $board->getTranslation($langcode);
+    }
     $input = $form_state->getUserInput();
     $project_input = is_array($input['project'] ?? NULL) ? $input['project'] : [];
     $fields = ['title', 'creative_brief', 'youtube_reference_url', 'script', 'visual_style', 'after_prompt', 'aspect_ratio', 'chat_model', 'image_model', 'status'];
@@ -1468,7 +1477,11 @@ final class StoryboardForm extends FormBase {
       $board->set('machine_name', (string) $machine_name);
     }
     $board->save();
-    $this->syncScriptDocument($board);
+    // A translated script is a localized Storyboard snapshot. Keep it from
+    // overwriting the shared source ScriptWriter document.
+    if ($board->language()->getId() === $board->getUntranslated()->language()->getId()) {
+      $this->syncScriptDocument($board);
+    }
     return $board;
   }
 
