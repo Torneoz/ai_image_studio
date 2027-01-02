@@ -12,6 +12,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Storyboard listing pages. */
@@ -21,6 +22,7 @@ final class StoryboardController extends ControllerBase {
     EntityTypeManagerInterface $entityTypeManager,
     private readonly DateFormatterInterface $dateFormatter,
     private readonly ContentTranslationManagerInterface $contentTranslationManager,
+    private readonly RequestStack $requestStack,
   ) {
     $this->entityTypeManager = $entityTypeManager;
   }
@@ -28,14 +30,15 @@ final class StoryboardController extends ControllerBase {
   /**
    * {@inheritdoc} */
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('entity_type.manager'), $container->get('date.formatter'), $container->get('content_translation.manager'));
+    return new static($container->get('entity_type.manager'), $container->get('date.formatter'), $container->get('content_translation.manager'), $container->get('request_stack'));
   }
 
   /**
    * Lists storyboards visible to the current account. */
   public function collection(): array {
-    $title_filter = trim((string) $this->getRequest()->query->get('title', ''));
-    $language_filter = (string) $this->getRequest()->query->get('langcode', '');
+    $request = $this->requestStack->getCurrentRequest();
+    $title_filter = trim((string) ($request?->query->get('title', '') ?? ''));
+    $language_filter = (string) ($request?->query->get('langcode', '') ?? '');
     $query = $this->entityTypeManager->getStorage('ai_storyboard')->getQuery()->accessCheck(TRUE)->sort('changed', 'DESC');
     if (!$this->currentUser()->hasPermission('administer ai storyboard')) {
       $query->condition('uid', $this->currentUser()->id());

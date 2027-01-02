@@ -9,17 +9,19 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /** Filters the Storyboards overview by translated title and language. */
 final class StoryboardOverviewFilterForm extends FormBase {
 
   public function __construct(
     private readonly LanguageManagerInterface $languageManager,
+    private readonly RequestStack $requestStack,
   ) {}
 
   /** {@inheritdoc} */
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('language_manager'));
+    return new static($container->get('language_manager'), $container->get('request_stack'));
   }
 
   /** {@inheritdoc} */
@@ -29,6 +31,7 @@ final class StoryboardOverviewFilterForm extends FormBase {
 
   /** {@inheritdoc} */
   public function buildForm(array $form, FormStateInterface $form_state): array {
+    $request = $this->requestStack->getCurrentRequest();
     $languages = ['' => $this->t('- All languages -')];
     foreach ($this->languageManager->getLanguages() as $langcode => $language) {
       $languages[$langcode] = $language->getName();
@@ -37,7 +40,7 @@ final class StoryboardOverviewFilterForm extends FormBase {
     $form['title'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Title'),
-      '#default_value' => (string) $this->getRequest()->query->get('title', ''),
+      '#default_value' => (string) ($request?->query->get('title', '') ?? ''),
       '#size' => 32,
       '#maxlength' => 255,
     ];
@@ -45,7 +48,7 @@ final class StoryboardOverviewFilterForm extends FormBase {
       '#type' => 'select',
       '#title' => $this->t('Language'),
       '#options' => $languages,
-      '#default_value' => (string) $this->getRequest()->query->get('langcode', ''),
+      '#default_value' => (string) ($request?->query->get('langcode', '') ?? ''),
     ];
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['filter'] = [
