@@ -8,6 +8,7 @@ $entity = file_get_contents($root . '/src/Entity/Storyboard.php');
 $export_form = file_get_contents($root . '/src/Form/StoryboardVideoExportForm.php');
 $export_controller = file_get_contents($root . '/src/Controller/StoryboardExportController.php');
 $install = file_get_contents($root . '/ai_storyboard.install');
+$storyboard_form = file_get_contents($root . '/src/Form/StoryboardForm.php');
 
 $checks = [
   str_contains($entity, "\$fields['finished_video']"),
@@ -18,6 +19,8 @@ $checks = [
   str_contains($export_controller, "'langcode' => \$langcode"),
   str_contains($export_controller, "\$translation->set('finished_video'"),
   str_contains($install, 'function ai_storyboard_update_10030'),
+  str_contains($storyboard_form, "['language' => \$language]"),
+  str_contains($storyboard_form, "content_translation_edit"),
 ];
 
 if (in_array(FALSE, $checks, TRUE)) {

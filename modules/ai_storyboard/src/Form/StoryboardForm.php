@@ -751,9 +751,9 @@ final class StoryboardForm extends FormBase {
     }
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
     // Form API flattens values from containers unless #tree is enabled.
-    $langcode = $form_state->getValue('translation_language');
+    $langcode = $form_state->getValue(['entity_actions', 'translation_language']);
     if (!is_string($langcode) || $langcode === '') {
-      $langcode = $form_state->getValue(['entity_actions', 'translation_language']);
+      $langcode = $form_state->getValue('translation_language');
     }
     $langcode = is_string($langcode) ? trim($langcode) : '';
     if (!$board) {
@@ -761,14 +761,23 @@ final class StoryboardForm extends FormBase {
       $form_state->setRebuild();
       return;
     }
-    if (!$langcode || !$this->languageManager->getLanguage($langcode)) {
-      $this->messenger()->addError($this->t('That project language is no longer available.'));
-      $form_state->setRebuild();
+    $language = $langcode !== '' ? $this->languageManager->getLanguage($langcode) : NULL;
+    $source_translation = $board->getUntranslated();
+    $source_langcode = $source_translation->language()->getId();
+    // The source language can remain valid for this entity even when its
+    // language has since been disabled globally. Other targets must still be
+    // configured languages so route negotiation has a real language object.
+    if ($langcode === '' || ($langcode !== $source_langcode && !$language)) {
+      $this->messenger()->addWarning($this->t('That language is no longer available. The source language is still selected.'));
+      $source_language = $this->languageManager->getLanguage($source_langcode) ?: $source_translation->language();
+      $form_state->setRedirectUrl($source_translation->toUrl('canonical', ['language' => $source_language]));
       return;
     }
-    $source_langcode = $board->getUntranslated()->language()->getId();
+    if ($langcode === $source_langcode && !$language) {
+      $language = $source_translation->language();
+    }
     if ($langcode === $source_langcode) {
-      $form_state->setRedirect('entity.ai_storyboard.canonical', ['ai_storyboard' => $id]);
+      $form_state->setRedirectUrl($source_translation->toUrl('canonical', ['language' => $language]));
       return;
     }
     $has_translation = $board->hasTranslation($langcode);
@@ -783,7 +792,7 @@ final class StoryboardForm extends FormBase {
       $form_state->setRedirect('entity.ai_storyboard.content_translation_edit', [
         'ai_storyboard' => $id,
         'language' => $langcode,
-      ]);
+      ], ['language' => $language]);
     }
     else {
       $form_state->setRedirect('entity.ai_storyboard.content_translation_add', [
