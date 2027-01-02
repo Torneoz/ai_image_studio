@@ -14,6 +14,13 @@ use Symfony\Component\Process\Process;
 /** Provides settings for rendering a storyboard MP4. */
 final class StoryboardVideoExportForm extends FormBase {
 
+  /**
+   * Cache audio probe results while rendering this language selector.
+   *
+   * @var array<string, float|null>
+   */
+  private array $audioDurationCache = [];
+
   public function getFormId(): string {
     return 'ai_storyboard_video_export_form';
   }
@@ -49,9 +56,17 @@ final class StoryboardVideoExportForm extends FormBase {
     $current_langcode = $ai_storyboard->language()->getId();
     $language_options = [];
     foreach ($ai_storyboard->getTranslationLanguages() as $langcode => $language) {
-      $language_options[$langcode] = $langcode === $current_langcode
+      $label = $langcode === $current_langcode
         ? $this->t('@language (current)', ['@language' => $language->getName()])
         : $language->getName();
+      $audio_duration = $this->translationAudioDuration($ai_storyboard->getTranslation($langcode));
+      if ($audio_duration !== NULL) {
+        $label = $this->t('@language · audio @duration', [
+          '@language' => $label,
+          '@duration' => $this->formatAudioLength($audio_duration),
+        ]);
+      }
+      $language_options[$langcode] = $label;
     }
     $form['settings']['languages'] = [
       '#type' => 'checkboxes',
@@ -176,14 +191,57 @@ final class StoryboardVideoExportForm extends FormBase {
   /** Measures the selected Audio source duration with FFprobe. */
   private function estimateAudioDuration(object $storyboard, string $audioSource): ?float {
     $path = $this->audioSourcePath($storyboard, $audioSource);
-    if ($path === NULL) {
+    return $path === NULL ? NULL : $this->probeDuration($path);
+  }
+
+  /**
+   * Measures the audio media attached to one Storyboard translation.
+   */
+  private function translationAudioDuration(object $storyboard): ?float {
+    if (!$storyboard->hasField('audio_media')) {
       return NULL;
     }
+    $media = $storyboard->get('audio_media')->entity;
+    if (!$media) {
+      return NULL;
+    }
+    $source_field = (string) ($media->getSource()->getConfiguration()['source_field'] ?? '');
+    if ($source_field === '' || !$media->hasField($source_field)) {
+      return NULL;
+    }
+    $file = $media->get($source_field)->entity;
+    if (!$file) {
+      return NULL;
+    }
+    $uri = (string) $file->getFileUri();
+    if (array_key_exists($uri, $this->audioDurationCache)) {
+      return $this->audioDurationCache[$uri];
+    }
+    $path = \Drupal::service('file_system')->realpath($uri);
+    if ($path === FALSE || !is_file($path)) {
+      return $this->audioDurationCache[$uri] = NULL;
+    }
+    return $this->audioDurationCache[$uri] = $this->probeDuration($path);
+  }
+
+  /**
+   * Reads a media duration with FFprobe when it is available.
+   */
+  private function probeDuration(string $path): ?float {
     if ((new ExecutableFinder())->find('ffprobe') === NULL) {
       return NULL;
     }
     try {
-      $probe = new Process(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $path]);
+      $probe = new Process([
+        'ffprobe',
+        '-v',
+        'error',
+        '-show_entries',
+        'format=duration',
+        '-of',
+        'default=noprint_wrappers=1:nokey=1',
+        $path,
+      ]);
       $probe->setTimeout(30);
       $probe->run();
       $duration = (float) trim($probe->getOutput());
@@ -218,6 +276,16 @@ final class StoryboardVideoExportForm extends FormBase {
   private function formatDuration(float $seconds): string {
     $seconds = max(0, (int) round($seconds));
     return sprintf('%02d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60), $seconds % 60);
+  }
+
+  /**
+   * Formats audio length as minutes and seconds, or hours when needed.
+   */
+  private function formatAudioLength(float $seconds): string {
+    $seconds = max(0, (int) round($seconds));
+    return $seconds >= 3600
+      ? sprintf('%02d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60), $seconds % 60)
+      : sprintf('%02d:%02d', intdiv($seconds, 60), $seconds % 60);
   }
 
   /** Formats a duration as minutes and seconds for the specific-length field. */
