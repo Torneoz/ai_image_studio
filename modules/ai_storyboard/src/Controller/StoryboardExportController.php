@@ -466,7 +466,8 @@ final class StoryboardExportController extends ControllerBase {
           $bodyDuration = max(0.04, $frameDuration - $start - $endTrim);
           $bodyCommand = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-threads', '1', '-ss', (string) $start,
             '-i', 'shot-' . $pieceIndex . '.mkv', '-t', (string) $bodyDuration,
-            '-vf', 'fps=25,format=yuv420p,setsar=1', '-af', 'aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo',
+            '-vf', 'fps=25,format=yuv420p,setsar=1',
+            '-af', sprintf('aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=%.6F,atrim=duration=%.6F', $bodyDuration, $bodyDuration),
             '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-threads', '1', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', 'body-' . $pieceIndex . '.mkv'];
           self::encode($bodyCommand, $dir, max(120.0, ($bodyDuration * 4) + 60));
 
@@ -474,9 +475,11 @@ final class StoryboardExportController extends ControllerBase {
             $leftDuration = (float) $state['frames'][$pieceIndex]['duration'];
             $leftStart = max(0.0, $leftDuration - $transitionDuration);
             $graph = sprintf(
-              '[0:v]trim=start=%.6F:duration=%.6F,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v0];[1:v]trim=start=0:duration=%.6F,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v1];[v0][v1]xfade=transition=%s:duration=%.6F:offset=0[vout];[0:a]atrim=start=%.6F:duration=%.6F,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a0];[1:a]atrim=start=0:duration=%.6F,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a1];[a0][a1]acrossfade=d=%.6F:c1=tri:c2=tri[aout]',
+              '[0:v]trim=start=%.6F:duration=%.6F,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v0];[1:v]trim=start=0:duration=%.6F,setpts=PTS-STARTPTS,fps=25,format=yuv420p,setsar=1[v1];[v0][v1]xfade=transition=%s:duration=%.6F:offset=0[vout];[0:a]atrim=start=%.6F:duration=%.6F,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=%.6F,atrim=duration=%.6F[a0];[1:a]atrim=start=0:duration=%.6F,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=%.6F,atrim=duration=%.6F[a1];[a0][a1]acrossfade=d=%.6F:c1=tri:c2=tri[aout]',
               $leftStart, $transitionDuration, $transitionDuration, (string) $state['transition'], $transitionDuration,
               $leftStart, $transitionDuration, $transitionDuration, $transitionDuration,
+              $transitionDuration, $transitionDuration,
+              $transitionDuration, $transitionDuration,
             );
             $transitionCommand = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1',
               '-i', 'shot-' . $pieceIndex . '.mkv', '-i', 'shot-' . ($pieceIndex + 1) . '.mkv', '-filter_complex', $graph,

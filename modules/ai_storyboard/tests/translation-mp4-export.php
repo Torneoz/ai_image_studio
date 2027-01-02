@@ -24,6 +24,7 @@ $checks = [
   str_contains($storyboard_form, "'#parents' => ['translation_language']"),
   str_contains($storyboard_form, "\$user_input['translation_language']"),
   str_contains($storyboard_form, "toUrl('edit-form', ['language' => \$language])"),
+  str_contains($export_controller, 'apad=whole_dur=%.6F,atrim=duration=%.6F'),
 ];
 
 if (in_array(FALSE, $checks, TRUE)) {
