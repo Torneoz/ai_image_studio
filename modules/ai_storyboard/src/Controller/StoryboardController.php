@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\ai_storyboard\Controller;
 
 use Drupal\content_translation\ContentTranslationManagerInterface;
+use Drupal\ai_storyboard\Form\StoryboardOverviewFilterForm;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -33,6 +34,8 @@ final class StoryboardController extends ControllerBase {
   /**
    * Lists storyboards visible to the current account. */
   public function collection(): array {
+    $title_filter = trim((string) $this->getRequest()->query->get('title', ''));
+    $language_filter = (string) $this->getRequest()->query->get('langcode', '');
     $query = $this->entityTypeManager->getStorage('ai_storyboard')->getQuery()->accessCheck(TRUE)->sort('changed', 'DESC');
     if (!$this->currentUser()->hasPermission('administer ai storyboard')) {
       $query->condition('uid', $this->currentUser()->id());
@@ -40,11 +43,30 @@ final class StoryboardController extends ControllerBase {
     $boards = $this->entityTypeManager->getStorage('ai_storyboard')->loadMultiple($query->execute());
     $rows = [];
     foreach ($boards as $board) {
+      $translations = $board->getTranslationLanguages();
+      if ($language_filter !== '' && !isset($translations[$language_filter])) {
+        continue;
+      }
+      $display_board = $language_filter !== '' && $board->hasTranslation($language_filter)
+        ? $board->getTranslation($language_filter)
+        : $board;
+      if ($title_filter !== '') {
+        $title_matches = FALSE;
+        foreach (array_keys($translations) as $langcode) {
+          if (mb_stripos((string) $board->getTranslation($langcode)->label(), $title_filter) !== FALSE) {
+            $title_matches = TRUE;
+            break;
+          }
+        }
+        if (!$title_matches) {
+          continue;
+        }
+      }
       $shot_count = $this->entityTypeManager->getStorage('ai_storyboard_shot')->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->count()->execute();
       $operations = [
         'edit' => [
           'title' => $this->t('Edit'),
-          'url' => $board->toUrl(),
+          'url' => $display_board->toUrl(),
         ],
         'delete' => [
           'title' => $this->t('Delete'),
@@ -59,7 +81,7 @@ final class StoryboardController extends ControllerBase {
         ];
       }
       $rows[] = [
-        ['data' => Link::fromTextAndUrl($board->label(), $board->toUrl())->toRenderable()],
+        ['data' => Link::fromTextAndUrl($display_board->label(), $display_board->toUrl())->toRenderable()],
         (string) $shot_count,
         ucfirst(str_replace('_', ' ', (string) $board->get('status')->value)),
         $this->dateFormatter->format((int) $board->getChangedTime(), 'short'),
@@ -83,6 +105,7 @@ final class StoryboardController extends ControllerBase {
     $jobs['#attributes']['class'] = ['button'];
     return [
       'intro' => ['#markup' => '<p>' . $this->t('Turn a script into editable, production-aware shots, then generate continuity-guided keyframes through AI Image Studio.') . '</p>'],
+      'filters' => $this->formBuilder()->getForm(StoryboardOverviewFilterForm::class),
       'table' => [
         '#type' => 'table',
         '#header' => [
