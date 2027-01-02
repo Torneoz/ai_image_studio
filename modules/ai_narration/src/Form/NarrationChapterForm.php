@@ -980,12 +980,25 @@ final class NarrationChapterForm extends ContentEntityForm {
     try {
       $metadata = json_decode((string) $this->entity->get('generation_metadata')->value, TRUE) ?: [];
       $languageCode = (string) ($metadata['parameters']['language_code'] ?? $metadata['parameters']['language'] ?? '');
+      $old_audio_url = $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri());
       $media = $this->mediaPublisher->publish(
         $file,
         (string) $this->t('AI narration: @title', ['@title' => $this->entity->label()]),
         $languageCode,
         (string) $this->entity->label(),
       );
+      $new_audio_url = $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri());
+      if (($result['url'] ?? NULL) === $old_audio_url) {
+        $result['url'] = $new_audio_url;
+      }
+      if (($result['entire']['url'] ?? NULL) === $old_audio_url) {
+        $result['entire']['url'] = $new_audio_url;
+      }
+      foreach ($result['segments'] ?? [] as $index => $segment) {
+        if (($segment['url'] ?? NULL) === $old_audio_url) {
+          $result['segments'][$index]['url'] = $new_audio_url;
+        }
+      }
       $result['media_url'] = $media->toUrl('canonical', ['absolute' => TRUE])->toString();
       $form_state->set('generation_result', $result);
     }

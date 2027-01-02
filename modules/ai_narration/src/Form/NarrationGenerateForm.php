@@ -619,7 +619,20 @@ final class NarrationGenerateForm extends FormBase {
       $title = (string) $this->t('AI narration: @filename', ['@filename' => $file->getFilename()]);
       $parameters = (array) ($result['parameters'] ?? []);
       $languageCode = (string) ($parameters['language_code'] ?? $parameters['language'] ?? '');
+      $old_audio_url = $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri());
       $media = $this->mediaPublisher->publish($file, $title, $languageCode);
+      $new_audio_url = $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri());
+      if (($result['url'] ?? NULL) === $old_audio_url) {
+        $result['url'] = $new_audio_url;
+      }
+      if (($result['entire']['url'] ?? NULL) === $old_audio_url) {
+        $result['entire']['url'] = $new_audio_url;
+      }
+      foreach ($result['segments'] ?? [] as $index => $segment) {
+        if (($segment['url'] ?? NULL) === $old_audio_url) {
+          $result['segments'][$index]['url'] = $new_audio_url;
+        }
+      }
       $result['media_url'] = $media->toUrl('canonical', ['absolute' => TRUE])->toString();
       $form_state->set('result', $result);
       $form_state->setRebuild();
