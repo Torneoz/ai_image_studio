@@ -41,6 +41,11 @@ Create a project, paste a script, select configured chat and image models, and
 run the breakdown. Review and edit each shot before generating frames because
 provider calls may incur charges.
 
+The Storyboards list provides a **View** operation for a read-only presentation
+of the project. Its **Display only** entity view mode is also available to
+Views and other entity-rendering contexts. Its visible fields are defined in
+the module's Storyboard display configuration.
+
 The project’s **YouTube reference** section can extract a full transcript into
 the Script field through Gemini. **Extract Source Audio** downloads an audio-only
 MP3 from a public, accessible YouTube video and stores it privately in the

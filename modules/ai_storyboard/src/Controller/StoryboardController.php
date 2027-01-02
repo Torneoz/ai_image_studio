@@ -76,6 +76,11 @@ final class StoryboardController extends ControllerBase {
       }
       $shot_count = $this->entityTypeManager->getStorage('ai_storyboard_shot')->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->count()->execute();
       $operations = [
+        'view' => [
+          'title' => $this->t('View'),
+          'url' => $display_board->toUrl('display-only'),
+          'weight' => -10,
+        ],
         'edit' => [
           'title' => $this->t('Edit'),
           'url' => $display_board->toUrl(),

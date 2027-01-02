@@ -1,0 +1,136 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - ai_storyboard
+    - file
+    - media
+    - options
+id: ai_storyboard.ai_storyboard.display_only
+targetEntityType: ai_storyboard
+bundle: ai_storyboard
+mode: display_only
+content:
+  localised_title:
+    type: string
+    label: hidden
+    settings:
+      link_to_entity: false
+    third_party_settings: {  }
+    weight: 0
+    region: content
+  creative_brief:
+    type: basic_string
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 2
+    region: content
+  script:
+    type: basic_string
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 3
+    region: content
+  visual_style:
+    type: string
+    label: above
+    settings:
+      link_to_entity: false
+    third_party_settings: {  }
+    weight: 4
+    region: content
+  aspect_ratio:
+    type: list_default
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 5
+    region: content
+  continuity_bible:
+    type: basic_string
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 6
+    region: content
+  character_bible:
+    type: basic_string
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 7
+    region: content
+  youtube_reference_url:
+    type: string
+    label: above
+    settings:
+      link_to_entity: false
+    third_party_settings: {  }
+    weight: 8
+    region: content
+  audio_media:
+    type: entity_reference_entity_view
+    label: above
+    settings:
+      view_mode: default
+      link: false
+    third_party_settings: {  }
+    weight: 9
+    region: content
+  default_thumbnail:
+    type: entity_reference_entity_view
+    label: above
+    settings:
+      view_mode: default
+      link: false
+    third_party_settings: {  }
+    weight: 10
+    region: content
+  finished_video:
+    type: entity_reference_label
+    label: above
+    settings:
+      link: false
+    third_party_settings: {  }
+    weight: 11
+    region: content
+  script_source_audio:
+    type: entity_reference_label
+    label: above
+    settings:
+      link: false
+    third_party_settings: {  }
+    weight: 10
+    region: content
+  status:
+    type: list_default
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 12
+    region: content
+hidden:
+  changed: true
+  chat_model: true
+  created: true
+  default_thumbnail_prompt: true
+  image_model: true
+  last_rendered_video: true
+  machine_name: true
+  max_prompt_length: true
+  langcode: true
+  script_entity_id: true
+  skip_moderation: true
+  studio_session_id: true
+  title: true
+  uid: true
+  video_duration: true
+  video_model: true
+  video_prompt: true
+  video_resolution: true
+  video_sequence_mode: true
+  shot_transition: true
+  after_prompt: true
+  audio_prompt: true

@@ -645,3 +645,11 @@ function ai_storyboard_update_10031(array &$sandbox): void {
 
   $sandbox['#finished'] = 1;
 }
+
+/**
+ * Installs the reusable display-only Storyboard view mode.
+ */
+function ai_storyboard_update_10032(): void {
+  \Drupal::service('config.installer')
+    ->installDefaultConfig('module', 'ai_storyboard');
+}

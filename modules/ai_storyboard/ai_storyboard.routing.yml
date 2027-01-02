@@ -42,6 +42,19 @@ entity.ai_storyboard.canonical:
       ai_storyboard:
         type: entity:ai_storyboard
 
+entity.ai_storyboard.display_only:
+  path: '/admin/content/ai-storyboard/{ai_storyboard}/view'
+  defaults:
+    _entity_view: 'ai_storyboard.display_only'
+    _title: 'View storyboard'
+  requirements:
+    _entity_access: 'ai_storyboard.view'
+  options:
+    _admin_route: TRUE
+    parameters:
+      ai_storyboard:
+        type: entity:ai_storyboard
+
 # Content Translation uses this edit-form route to classify its overview and
 # translation routes as administrative pages. The main storyboard workspace
 # remains available at the canonical route above.

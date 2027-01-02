@@ -1,0 +1,10 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - ai_storyboard
+id: ai_storyboard.display_only
+label: 'Display only'
+description: 'Read-only presentation of an AI Storyboard and its selected project details.'
+targetEntityType: ai_storyboard
+cache: true

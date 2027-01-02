@@ -45,6 +45,7 @@ use Drupal\user\EntityOwnerTrait;
   admin_permission: 'administer ai storyboard',
   links: [
     'canonical' => '/admin/content/ai-storyboard/{ai_storyboard}',
+    'display-only' => '/admin/content/ai-storyboard/{ai_storyboard}/view',
     'edit-form' => '/admin/content/ai-storyboard/{ai_storyboard}/edit',
     'delete-form' => '/admin/content/ai-storyboard/{ai_storyboard}/delete',
     'collection' => '/admin/content/ai-storyboard',
