@@ -43,7 +43,7 @@ final class NarrationProjectForm extends ContentEntityForm {
     $model = isset($models[$model]) ? $model : '';
 
     $form['project_settings'] = ['#type' => 'container', '#attributes' => ['id' => 'ai-narration-project-settings'], '#weight' => 0];
-    foreach (['model', 'voice', 'format', 'speed', 'text_normalization', 'max_input_characters', 'moderation_mode', 'storyboard_id', 'language', 'voice_instructions'] as $field) {
+    foreach (['model', 'voice', 'format', 'speed', 'render_speed', 'text_normalization', 'max_input_characters', 'moderation_mode', 'storyboard_id', 'language', 'voice_instructions'] as $field) {
       if (isset($form[$field])) {
         $form['project_settings'][$field] = $form[$field];
         unset($form[$field]);
@@ -83,6 +83,10 @@ final class NarrationProjectForm extends ContentEntityForm {
 
     $provider = explode('__', $model, 2)[0] ?? '';
     $form['project_settings']['speed']['#access'] = in_array($provider, ['openai', 'grok', 'elevenlabs'], TRUE);
+    $form['project_settings']['render_speed']['widget'][0]['value']['#min'] = 0.5;
+    $form['project_settings']['render_speed']['widget'][0]['value']['#max'] = 1;
+    $form['project_settings']['render_speed']['widget'][0]['value']['#step'] = 0.05;
+    $form['project_settings']['render_speed']['widget'][0]['value']['#description'] = $this->t('Applies after synthesis for every provider and preserves pitch. 0.80 plays at 80% speed.');
     $form['project_settings']['text_normalization']['#access'] = $provider === 'grok';
     $form['project_settings']['language']['#access'] = in_array($provider, ['gemini', 'grok', 'elevenlabs'], TRUE);
     if (!$this->entity->isNew() && ($file = $this->entity->get('joined_audio')->entity)) {

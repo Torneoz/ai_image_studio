@@ -59,6 +59,16 @@ final class NarrationProject extends ContentEntityBase implements EntityOwnerInt
     $fields['voice'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Default voice'))->setSetting('max_length', 255)->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 2])->setDisplayOptions('view', ['label' => 'above', 'type' => 'string', 'weight' => 2])->setDisplayConfigurable('view', TRUE);
     $fields['format'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Default output format'))->setSetting('max_length', 32)->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 3])->setDisplayOptions('view', ['label' => 'above', 'type' => 'string', 'weight' => 3])->setDisplayConfigurable('view', TRUE);
     $fields['speed'] = BaseFieldDefinition::create('decimal')->setLabel(new TranslatableMarkup('Default speech speed'))->setSetting('precision', 4)->setSetting('scale', 2)->setDefaultValue('1.00')->setDisplayOptions('form', ['type' => 'number', 'weight' => 4])->setDisplayOptions('view', ['label' => 'above', 'type' => 'number_decimal', 'weight' => 4])->setDisplayConfigurable('view', TRUE);
+    $fields['render_speed'] = BaseFieldDefinition::create('decimal')
+      ->setLabel(new TranslatableMarkup('Default final audio speed'))
+      ->setDescription(new TranslatableMarkup('Slows or speeds the rendered audio after synthesis while preserving pitch. 1.00 is normal speed.'))
+      ->setSetting('precision', 4)
+      ->setSetting('scale', 2)
+      ->setDefaultValue('1.00')
+      ->addPropertyConstraints('value', ['Range' => ['min' => 0.5, 'max' => 1]])
+      ->setDisplayOptions('form', ['type' => 'number', 'weight' => 5])
+      ->setDisplayOptions('view', ['label' => 'above', 'type' => 'number_decimal', 'weight' => 5])
+      ->setDisplayConfigurable('view', TRUE);
     $fields['text_normalization'] = BaseFieldDefinition::create('boolean')->setLabel(new TranslatableMarkup('Normalize text before speaking'))->setDefaultValue(FALSE)->setDisplayOptions('form', ['type' => 'boolean_checkbox', 'weight' => 5])->setDisplayOptions('view', ['label' => 'above', 'type' => 'boolean', 'weight' => 5])->setDisplayConfigurable('view', TRUE);
     $fields['max_input_characters'] = BaseFieldDefinition::create('integer')->setLabel(new TranslatableMarkup('Maximum input characters'))->setDescription(new TranslatableMarkup('Hard maximum sent in one text-to-speech request. Set this below the selected provider limit.'))->setDefaultValue(10000)->setSetting('unsigned', TRUE)->addPropertyConstraints('value', ['Range' => ['min' => 100]])->setDisplayOptions('form', ['type' => 'number', 'weight' => 2])->setDisplayOptions('view', ['label' => 'above', 'type' => 'number_integer', 'weight' => 6])->setDisplayConfigurable('view', TRUE);
     $fields['language'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Language'))->setSetting('max_length', 32)->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 3])->setDisplayOptions('view', ['label' => 'above', 'type' => 'string', 'weight' => 7])->setDisplayConfigurable('view', TRUE);

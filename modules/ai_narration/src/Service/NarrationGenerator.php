@@ -13,6 +13,7 @@ use Drupal\Core\File\FileSystemInterface;
 use Drupal\file\FileRepositoryInterface;
 use Drupal\file\FileInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Process\Process;
 
 /**
  * Generates managed audio files from provider-neutral TTS responses.
@@ -196,7 +197,15 @@ final class NarrationGenerator {
         throw new \UnexpectedValueException('The text-to-speech provider returned no audio.');
       }
       [$mimeType, $filename] = $format === '' ? [$audio->getMimeType(), $audio->getFilename()] : $this->formatFileMetadata($format);
-      return $this->saveAudio($audio->getBinary(), $mimeType, $filename, $filenameBase);
+      $binary = $audio->getBinary();
+      $renderSpeed = (float) ($parameters['render_speed'] ?? 1);
+      if ($renderSpeed < 0.5 || $renderSpeed > 1) {
+        throw new \InvalidArgumentException('Final audio speed must be between 0.5 and 1.');
+      }
+      if ($renderSpeed < 0.999) {
+        [$binary, $mimeType, $filename] = $this->renderAtSpeed($binary, $renderSpeed, $format, $mimeType);
+      }
+      return $this->saveAudio($binary, $mimeType, $filename, $filenameBase);
     }
     catch (AiUnsafePromptException $exception) {
       $this->logger->warning('Narration blocked by moderation for @provider / @model.', ['@provider' => $providerId, '@model' => $modelId]);
@@ -348,6 +357,67 @@ final class NarrationGenerator {
       'pcm' => ['audio/L16', 'narration.pcm'],
       default => ['audio/mpeg', 'narration.mp3'],
     };
+  }
+
+  /** Applies pitch-preserving final playback speed with FFmpeg's atempo. */
+  private function renderAtSpeed(string $binary, float $speed, string $format, string $mimeType): array {
+    $outputFormat = $format !== '' ? $format : match ($mimeType) {
+      'audio/mpeg' => 'mp3',
+      'audio/ogg' => 'opus',
+      'audio/aac', 'audio/mp4' => 'aac',
+      'audio/flac' => 'flac',
+      'audio/L16' => 'pcm',
+      default => 'wav',
+    };
+    [$outputMime, $outputFilename] = match ($outputFormat) {
+      'opus' => ['audio/ogg', 'narration.opus'],
+      'aac' => ['audio/aac', 'narration.aac'],
+      'flac' => ['audio/flac', 'narration.flac'],
+      'wav' => ['audio/wav', 'narration.wav'],
+      'pcm' => ['audio/L16', 'narration.pcm'],
+      default => ['audio/mpeg', 'narration.mp3'],
+    };
+    $extension = pathinfo($outputFilename, PATHINFO_EXTENSION);
+    $temporary_directory = $this->fileSystem->getTempDirectory();
+    $suffix = bin2hex(random_bytes(8));
+    $input = $temporary_directory . '/ai-narration-speed-' . $suffix . '.input';
+    $output = $temporary_directory . '/ai-narration-speed-' . $suffix . '.' . $extension;
+    if (file_put_contents($input, $binary) === FALSE) {
+      throw new \RuntimeException('Could not stage narration audio for final speed adjustment.');
+    }
+    try {
+      $encoder = match ($outputFormat) {
+        'opus' => 'libopus',
+        'aac' => 'aac',
+        'flac' => 'flac',
+        'wav', 'pcm' => 'pcm_s16le',
+        default => 'libmp3lame',
+      };
+      $command = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-i', $input, '-vn', '-af', 'atempo=' . number_format($speed, 4, '.', ''), '-c:a', $encoder];
+      if ($outputFormat === 'mp3') {
+        array_push($command, '-q:a', '2');
+      }
+      elseif (in_array($outputFormat, ['opus', 'aac'], TRUE)) {
+        array_push($command, '-b:a', '128k');
+      }
+      if ($outputFormat === 'pcm') {
+        array_push($command, '-f', 's16le');
+      }
+      $command[] = $output;
+      $process = new Process($command);
+      $process->setTimeout(180);
+      $process->run();
+      $rendered = $process->isSuccessful() ? file_get_contents($output) : FALSE;
+      if ($rendered === FALSE || $rendered === '') {
+        $detail = trim($process->getErrorOutput());
+        throw new \RuntimeException($detail !== '' ? 'Final audio speed adjustment failed: ' . $detail : 'Final audio speed adjustment produced no audio.');
+      }
+      return [$rendered, $outputMime, $outputFilename];
+    }
+    finally {
+      @unlink($input);
+      @unlink($output);
+    }
   }
 
 }

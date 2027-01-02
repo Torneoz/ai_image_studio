@@ -276,6 +276,15 @@ final class NarrationGenerateForm extends FormBase {
       $form['voice_wrapper']['advanced']['next_request_ids'] = ['#type' => 'textarea', '#title' => $this->t('Next request IDs (JSON)'), '#default_value' => $form_state->getValue('next_request_ids') ?? '', '#rows' => 2, '#description' => $this->t('Optional JSON array of up to three following ElevenLabs request IDs.')];
       $form['voice_wrapper']['advanced']['use_pvc_as_ivc'] = ['#type' => 'checkbox', '#title' => $this->t('Use IVC rather than PVC'), '#default_value' => $form_state->getValue('use_pvc_as_ivc') ?? FALSE, '#description' => $this->t('Legacy compatibility control for professional voice clones; ElevenLabs marks this API option deprecated.')];
     }
+    $form['voice_wrapper']['render_speed'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Final audio speed'),
+      '#default_value' => $form_state->getValue('render_speed') ?? 1,
+      '#min' => 0.5,
+      '#max' => 1,
+      '#step' => 0.05,
+      '#description' => $this->t('Adjusts the finished audio after synthesis for any model while preserving pitch. 0.80 plays at 80% speed.'),
+    ];
     $form['actions']['submit'] = [
       '#type' => 'submit',
       '#value' => $this->t('Generate narration'),
@@ -749,6 +758,7 @@ final class NarrationGenerateForm extends FormBase {
       $parameters = [
         'language' => (string) ($form_state->getValue('language') ?? ''),
         'speed' => $form_state->getValue('speed') ?? 1,
+        'render_speed' => $form_state->getValue('render_speed') ?? 1,
         'text_normalization' => (bool) ($form_state->getValue('text_normalization') ?? FALSE),
       ];
       if (str_starts_with($model, 'elevenlabs__')) {

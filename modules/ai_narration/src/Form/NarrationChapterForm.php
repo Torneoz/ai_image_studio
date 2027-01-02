@@ -124,7 +124,10 @@ final class NarrationChapterForm extends ContentEntityForm {
     ];
     $form['#attached']['library'][] = 'ai_narration/character_counter';
     $form['#attached']['drupalSettings']['aiNarration']['estimateLimit'] = $limit !== NULL ? min($limit, max(100, (int) ($project->get('max_input_characters')->value ?: $limit))) : 4096;
-    $form['#attached']['drupalSettings']['aiNarration']['estimateSpeed'] = (float) ($project?->get('speed')->value ?: 1);
+    $native_speed = (float) ($project?->get('speed')->value ?: 1);
+    $project_render_speed = (float) ($project?->get('render_speed')->value ?: 1);
+    $selected_render_speed = (float) ($form_state->getValue(['job_settings', 'render_speed']) ?? $project_render_speed);
+    $form['#attached']['drupalSettings']['aiNarration']['estimateSpeed'] = $native_speed * $selected_render_speed;
     $form['#attached']['library'][] = 'ai_narration/enhanced_player';
     $site_player_mode = (string) (\Drupal::config('ai_narration.settings')->get('player_mode') ?: 'native');
     $saved_player_mode = (string) (\Drupal::service('user.data')->get('ai_narration', $this->currentUser()->id(), 'player_mode') ?? '');
@@ -458,6 +461,7 @@ final class NarrationChapterForm extends ContentEntityForm {
       'voice' => (string) ($metadata['voice'] ?? $project->get('voice')->value),
       'format' => (string) ($metadata['format'] ?? $project->get('format')->value),
       'speed' => (string) ($overrides['speed'] ?? ($project->get('speed')->value ?: '1')),
+      'render_speed' => (string) ($overrides['render_speed'] ?? ($project->get('render_speed')->value ?: '1')),
       'language' => (string) ($overrides['language'] ?? $project->get('language')->value),
       'text_normalization' => (bool) ($overrides['text_normalization'] ?? $project->get('text_normalization')->value),
     ];
@@ -513,6 +517,15 @@ final class NarrationChapterForm extends ContentEntityForm {
       '#step' => 0.05,
       '#access' => in_array($provider, ['openai', 'grok', 'elevenlabs'], TRUE),
       '#description' => $this->t('Playback-speed multiplier for this one generation.'),
+    ];
+    $form['job_settings']['render_speed'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Final audio speed'),
+      '#default_value' => $settings['render_speed'] ?? $defaults['render_speed'],
+      '#min' => 0.5,
+      '#max' => 1,
+      '#step' => 0.05,
+      '#description' => $this->t('Adjusts the finished audio after synthesis for any model while preserving pitch. 0.80 plays at 80% speed.'),
     ];
     if ($provider === 'gemini') {
       $language_options = [
@@ -745,6 +758,7 @@ final class NarrationChapterForm extends ContentEntityForm {
       'moderation_mode' => (int) ($project->get('moderation_mode')->value ?? 0),
       'language' => (string) ($settings['language'] ?? $project->get('language')->value),
       'speed' => $settings['speed'] ?? ($project->get('speed')->value ?: 1),
+      'render_speed' => $settings['render_speed'] ?? ($project->get('render_speed')->value ?: 1),
       'text_normalization' => (bool) ($settings['text_normalization'] ?? $project->get('text_normalization')->value),
     ];
     \Drupal::service('user.data')->set('ai_narration', $this->currentUser()->id(), 'player_mode', (string) $form_state->getValue('player_mode'));

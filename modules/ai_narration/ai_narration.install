@@ -112,3 +112,11 @@ function ai_narration_update_10011(): string {
   }
   return 'Installed narration storyboard references.';
 }
+
+/** Adds a provider-independent final audio speed setting to Projects. */
+function ai_narration_update_10012(): string {
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_narration_project');
+  $field = \Drupal\ai_narration\Entity\NarrationProject::baseFieldDefinitions($type)['render_speed'];
+  \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition('render_speed', 'ai_narration_project', 'ai_narration_project', $field);
+  return 'Added project-level final narration audio speed.';
+}

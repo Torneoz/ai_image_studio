@@ -8,7 +8,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\mcp_server\Attribute\Tool;
 use Mcp\Server\ClientGateway;
 
-#[Tool(id: 'ai_narration_manage', label: new TranslatableMarkup('Manage AI Narration'), description: new TranslatableMarkup('Lists, creates, and updates narration projects and chapters, or generates audio for a saved chapter.'), module_dependencies: ['ai_narration'], inputSchema: ['type' => 'object', 'properties' => ['operation' => ['type' => 'string', 'enum' => ['list_projects', 'save_project', 'list_chapters', 'save_chapter', 'generate_chapter']], 'id' => ['type' => 'integer'], 'project_id' => ['type' => 'integer'], 'chapter_id' => ['type' => 'integer'], 'title' => ['type' => 'string'], 'model' => ['type' => 'string'], 'voice' => ['type' => 'string'], 'format' => ['type' => 'string'], 'language' => ['type' => 'string'], 'speed' => ['type' => 'number'], 'max_input_characters' => ['type' => 'integer'], 'position' => ['type' => 'integer'], 'text' => ['type' => 'string']], 'required' => ['operation']], readOnly: FALSE, destructive: FALSE, idempotent: FALSE, openWorld: TRUE)]
+#[Tool(id: 'ai_narration_manage', label: new TranslatableMarkup('Manage AI Narration'), description: new TranslatableMarkup('Lists, creates, and updates narration projects and chapters, or generates audio for a saved chapter.'), module_dependencies: ['ai_narration'], inputSchema: ['type' => 'object', 'properties' => ['operation' => ['type' => 'string', 'enum' => ['list_projects', 'save_project', 'list_chapters', 'save_chapter', 'generate_chapter']], 'id' => ['type' => 'integer'], 'project_id' => ['type' => 'integer'], 'chapter_id' => ['type' => 'integer'], 'title' => ['type' => 'string'], 'model' => ['type' => 'string'], 'voice' => ['type' => 'string'], 'format' => ['type' => 'string'], 'language' => ['type' => 'string'], 'speed' => ['type' => 'number'], 'render_speed' => ['type' => 'number', 'minimum' => 0.5, 'maximum' => 1], 'max_input_characters' => ['type' => 'integer'], 'position' => ['type' => 'integer'], 'text' => ['type' => 'string']], 'required' => ['operation']], readOnly: FALSE, destructive: FALSE, idempotent: FALSE, openWorld: TRUE)]
 final class NarrationManageTool extends NarrationMcpToolBase {
 
   public function execute(array $arguments, ClientGateway $gateway): mixed {
@@ -31,7 +31,7 @@ final class NarrationManageTool extends NarrationMcpToolBase {
     $storage = $this->entityTypeManager->getStorage('ai_narration_project');
     $project = !empty($input['id']) ? $storage->load((int) $input['id']) : $storage->create(['uid' => $this->currentUser->id()]);
     if (!$project) { throw new \InvalidArgumentException('Narration project not found.'); }
-    foreach (['title', 'model', 'voice', 'format', 'language', 'speed', 'max_input_characters'] as $field) { if (array_key_exists($field, $input)) { $project->set($field, $input[$field]); } }
+    foreach (['title', 'model', 'voice', 'format', 'language', 'speed', 'render_speed', 'max_input_characters'] as $field) { if (array_key_exists($field, $input)) { $project->set($field, $input[$field]); } }
     $project->save();
     return ['project' => $this->projectData($project)];
   }
@@ -63,7 +63,7 @@ final class NarrationManageTool extends NarrationMcpToolBase {
     $limit = $model_limit === NULL ? $project_limit : min($project_limit, $model_limit);
     if ($limit > 0 && mb_strlen($text) > $limit) { throw new \RuntimeException('Chapter text exceeds the effective input-character limit.'); }
     $started = microtime(TRUE);
-    $file = $this->generator->generate($text, (string) $project->get('model')->value, (string) $project->get('voice')->value, (string) $project->get('format')->value, ['language' => (string) $project->get('language')->value, 'speed' => $project->get('speed')->value ?: 1, 'text_normalization' => (bool) $project->get('text_normalization')->value], (string) $chapter->label());
+    $file = $this->generator->generate($text, (string) $project->get('model')->value, (string) $project->get('voice')->value, (string) $project->get('format')->value, ['language' => (string) $project->get('language')->value, 'speed' => $project->get('speed')->value ?: 1, 'render_speed' => $project->get('render_speed')->value ?: 1, 'text_normalization' => (bool) $project->get('text_normalization')->value], (string) $chapter->label());
     $duration = $this->durationInspector->getDuration($file);
     $seconds = microtime(TRUE) - $started;
     $chapter->get('audio_files')->appendItem(['target_id' => $file->id()]);
