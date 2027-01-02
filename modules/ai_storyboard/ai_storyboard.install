@@ -546,3 +546,37 @@ function ai_storyboard_update_10028(): string {
   }
   return 'Added the Character source/reference image Media field.';
 }
+
+/** Adds and populates the translatable Localised Title field on Storyboards. */
+function ai_storyboard_update_10029(array &$sandbox): void {
+  $updates = \Drupal::entityDefinitionUpdateManager();
+  if (!$updates->getFieldStorageDefinition('localised_title', 'ai_storyboard')) {
+    $type = \Drupal::entityTypeManager()->getDefinition('ai_storyboard');
+    $field = \Drupal\ai_storyboard\Entity\Storyboard::baseFieldDefinitions($type)['localised_title'];
+    $updates->installFieldStorageDefinition(
+      'localised_title',
+      'ai_storyboard',
+      'ai_storyboard',
+      $field,
+    );
+  }
+
+  $storage = \Drupal::entityTypeManager()->getStorage('ai_storyboard');
+  if (!isset($sandbox['entity_ids'])) {
+    $sandbox['entity_ids'] = array_values($storage->getQuery()->accessCheck(FALSE)->sort('id')->execute());
+    $sandbox['total'] = count($sandbox['entity_ids']);
+    $sandbox['processed'] = 0;
+  }
+  $ids = array_slice($sandbox['entity_ids'], $sandbox['processed'], 25);
+  foreach ($storage->loadMultiple($ids) as $storyboard) {
+    foreach ($storyboard->getTranslationLanguages() as $langcode => $language) {
+      $translation = $storyboard->getTranslation($langcode);
+      $translation->set('localised_title', (string) $translation->label());
+    }
+    $storyboard->save();
+  }
+  $sandbox['processed'] += count($ids);
+  $sandbox['#finished'] = $sandbox['total'] === 0
+    ? 1
+    : min(1, $sandbox['processed'] / $sandbox['total']);
+}

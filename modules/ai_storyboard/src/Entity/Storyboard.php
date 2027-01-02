@@ -90,6 +90,13 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
       ->setRequired(TRUE)
       ->setSetting('max_length', 255)
       ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 0]);
+    $fields['localised_title'] = BaseFieldDefinition::create('string')
+      ->setLabel(new TranslatableMarkup('Localised Title'))
+      ->setDescription(new TranslatableMarkup('Mirrors the Storyboard Title in the language of each translation.'))
+      ->setSetting('max_length', 255)
+      ->setTranslatable(TRUE)
+      ->setDisplayOptions('view', ['label' => 'above', 'type' => 'string', 'weight' => 1])
+      ->setDisplayConfigurable('view', TRUE);
     $fields['machine_name'] = BaseFieldDefinition::create('string')
       ->setLabel(new TranslatableMarkup('Machine name'))
       ->setSetting('max_length', 100)
@@ -173,6 +180,12 @@ final class Storyboard extends ContentEntityBase implements EntityOwnerInterface
    * {@inheritdoc}
    */
   public function preSave(EntityStorageInterface $storage): void {
+    if ($this->hasField('localised_title')) {
+      foreach ($this->getTranslationLanguages() as $langcode => $language) {
+        $translation = $this->getTranslation($langcode);
+        $translation->set('localised_title', (string) $translation->label());
+      }
+    }
     parent::preSave($storage);
     $value = (string) ($this->get('machine_name')->value ?: $this->label());
     $base = \Drupal::service('ai_image_studio.session_machine_name')->normalize($value) ?: 'storyboard';
