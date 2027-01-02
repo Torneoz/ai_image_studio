@@ -53,7 +53,8 @@ final class StoryboardOverviewFilterForm extends FormBase {
     $form['actions'] = ['#type' => 'actions'];
     $form['actions']['filter'] = [
       '#type' => 'submit',
-      '#value' => $this->t('Filter'),
+      '#value' => $this->t('Apply filters'),
+      '#attributes' => ['class' => ['button--primary']],
     ];
     $form['actions']['reset'] = [
       '#type' => 'link',

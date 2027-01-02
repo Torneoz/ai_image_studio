@@ -65,6 +65,15 @@ final class StoryboardController extends ControllerBase {
           continue;
         }
       }
+      $language_labels = [];
+      $source_langcode = $board->language()->getId();
+      foreach ($translations as $langcode => $language) {
+        $language_label = $language->getName();
+        if ($langcode === $source_langcode) {
+          $language_label .= ' (' . $this->t('source') . ')';
+        }
+        $language_labels[] = $language_label;
+      }
       $shot_count = $this->entityTypeManager->getStorage('ai_storyboard_shot')->getQuery()->accessCheck(FALSE)->condition('storyboard_id', $board->id())->count()->execute();
       $operations = [
         'edit' => [
@@ -85,6 +94,7 @@ final class StoryboardController extends ControllerBase {
       }
       $rows[] = [
         ['data' => Link::fromTextAndUrl($display_board->label(), $display_board->toUrl())->toRenderable()],
+        implode(', ', $language_labels),
         (string) $shot_count,
         ucfirst(str_replace('_', ' ', (string) $board->get('status')->value)),
         $this->dateFormatter->format((int) $board->getChangedTime(), 'short'),
@@ -113,6 +123,7 @@ final class StoryboardController extends ControllerBase {
         '#type' => 'table',
         '#header' => [
           $this->t('Storyboard'),
+          $this->t('Language'),
           $this->t('Shots'),
           $this->t('Status'),
           $this->t('Updated'),
