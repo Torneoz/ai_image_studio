@@ -130,6 +130,9 @@ final class StoryboardForm extends FormBase {
         }
         $form['entity_actions']['translation_language'] = [
           '#type' => 'select',
+          // Keep the input path independent of the surrounding actions
+          // container so the submit handler receives a stable scalar value.
+          '#parents' => ['translation_language'],
           '#title' => $this->t('Project translation'),
           '#title_display' => 'invisible',
           '#options' => $options,
@@ -750,10 +753,16 @@ final class StoryboardForm extends FormBase {
       }
     }
     $board = $id ? $this->entityTypeManager->getStorage('ai_storyboard')->load($id) : NULL;
-    // Form API flattens values from containers unless #tree is enabled.
-    $langcode = $form_state->getValue(['entity_actions', 'translation_language']);
+    // Read the submitted scalar directly first. The actions container may be
+    // flattened or nested by form alters, while this selector's DOM input is
+    // explicitly named translation_language.
+    $user_input = $form_state->getUserInput();
+    $langcode = $user_input['translation_language'] ?? $user_input['entity_actions']['translation_language'] ?? NULL;
     if (!is_string($langcode) || $langcode === '') {
       $langcode = $form_state->getValue('translation_language');
+    }
+    if (!is_string($langcode) || $langcode === '') {
+      $langcode = $form_state->getValue(['entity_actions', 'translation_language']);
     }
     $langcode = is_string($langcode) ? trim($langcode) : '';
     if (!$board) {

@@ -21,6 +21,8 @@ $checks = [
   str_contains($install, 'function ai_storyboard_update_10030'),
   str_contains($storyboard_form, "['language' => \$language]"),
   str_contains($storyboard_form, "content_translation_edit"),
+  str_contains($storyboard_form, "'#parents' => ['translation_language']"),
+  str_contains($storyboard_form, "\$user_input['translation_language']"),
 ];
 
 if (in_array(FALSE, $checks, TRUE)) {
