@@ -167,17 +167,23 @@ final class StoryboardForm extends FormBase {
       '#description' => $this->t('A unique project identifier using lowercase letters, numbers, and underscores. Used to generate directories and filenames.'),
     ];
     $form['project']['creative_brief'] = ['#type' => 'textarea', '#title' => $this->t('Creative brief'), '#rows' => 3, '#default_value' => $ai_storyboard?->get('creative_brief')->value, '#description' => $this->t('Audience, objective, tone, runtime, platform, and production constraints.')];
+    // The YouTube reference belongs to the source Storyboard, while script
+    // text and generated audio can vary by translation. Read this shared
+    // field from the source translation so the reference video remains visible
+    // when editing a translated Storyboard.
+    $source_storyboard = $ai_storyboard?->getUntranslated();
+    $source_video_url = (string) ($source_storyboard?->get('youtube_reference_url')->value ?? '');
     $form['youtube_reference'] = [
       '#type' => 'details',
       '#title' => $this->t('YouTube reference'),
-      '#open' => FALSE,
+      '#open' => $source_video_url !== '',
       '#weight' => 5,
     ];
     $form['youtube_reference']['youtube_reference_url'] = [
       '#type' => 'url',
       '#title' => $this->t('YouTube Reference URL'),
-      '#default_value' => $ai_storyboard?->get('youtube_reference_url')->value,
-      '#description' => $this->t('Optional YouTube video to use as a project reference.'),
+      '#default_value' => $source_video_url,
+      '#description' => $this->t('Optional project-level source video shared by all Storyboard translations.'),
       '#ajax' => [
         'callback' => '::youtubeVideoPreviewAjax',
         'event' => 'change',
@@ -186,8 +192,7 @@ final class StoryboardForm extends FormBase {
       '#limit_validation_errors' => [],
     ];
     $youtube_reference_url = (string) ($form_state->getValue(['youtube_reference', 'youtube_reference_url'])
-      ?? $ai_storyboard?->get('youtube_reference_url')->value
-      ?? '');
+      ?? $source_video_url);
     $form['youtube_reference']['youtube_video_preview'] = $this->buildYoutubeVideoPreview($youtube_reference_url);
     $youtube_key = \Drupal::service('key.repository')->getKey('youtube_api');
     $youtube_key_available = $youtube_key && trim((string) $youtube_key->getKeyValue()) !== '';
@@ -936,35 +941,7 @@ final class StoryboardForm extends FormBase {
 
   /** Extracts a video ID from supported YouTube URL forms. */
   private function youtubeVideoId(string $url): ?string {
-    $parts = parse_url(trim($url));
-    if (!is_array($parts) || empty($parts['host'])) {
-      return NULL;
-    }
-    $host = strtolower((string) $parts['host']);
-    $is_youtube = $host === 'youtu.be'
-      || $host === 'youtube.com'
-      || str_ends_with($host, '.youtube.com')
-      || $host === 'youtube-nocookie.com'
-      || str_ends_with($host, '.youtube-nocookie.com');
-    if (!$is_youtube) {
-      return NULL;
-    }
-
-    $video_id = NULL;
-    if ($host === 'youtu.be') {
-      $video_id = trim((string) ($parts['path'] ?? ''), '/');
-    }
-    else {
-      parse_str((string) ($parts['query'] ?? ''), $query);
-      $video_id = $query['v'] ?? NULL;
-      if (!$video_id && preg_match('~^/(?:embed|shorts|live)/([^/?]+)~', (string) ($parts['path'] ?? ''), $matches)) {
-        $video_id = $matches[1];
-      }
-    }
-
-    return is_string($video_id) && preg_match('/^[A-Za-z0-9_-]{6,32}$/', $video_id)
-      ? $video_id
-      : NULL;
+    return _ai_storyboard_youtube_video_id($url);
   }
 
   /** Transcribes a YouTube video and replaces the saved project script. */

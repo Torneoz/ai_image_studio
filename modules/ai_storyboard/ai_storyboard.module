@@ -8,8 +8,77 @@
 declare(strict_types=1);
 
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\file\FileInterface;
+
+/**
+ * Replaces the URL with a player in the read-only Storyboard display mode.
+ */
+function ai_storyboard_entity_view_alter(array &$build, EntityInterface $entity, EntityViewDisplayInterface $display): void {
+  if ($entity->getEntityTypeId() !== 'ai_storyboard' || $display->getMode() !== 'display_only' || !$entity->hasField('youtube_reference_url')) {
+    return;
+  }
+
+  $source_storyboard = $entity->getUntranslated();
+  $video_id = _ai_storyboard_youtube_video_id((string) $source_storyboard->get('youtube_reference_url')->value);
+  unset($build['youtube_reference_url']);
+  if ($video_id === NULL) {
+    return;
+  }
+
+  $build['source_video'] = [
+    '#type' => 'container',
+    '#weight' => 8,
+    '#attributes' => ['class' => ['field', 'field--name-source-video', 'ai-storyboard-youtube-preview']],
+    'label' => [
+      '#type' => 'html_tag',
+      '#tag' => 'h2',
+      '#value' => t('Source Video'),
+    ],
+    'player' => [
+      '#type' => 'inline_template',
+      '#template' => '<iframe src="https://www.youtube-nocookie.com/embed/{{ video_id }}" title="{{ title }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>',
+      '#context' => [
+        'video_id' => $video_id,
+        'title' => (string) t('Source Video'),
+      ],
+    ],
+  ];
+}
+
+/** Extracts a valid YouTube video ID from a supported URL form. */
+function _ai_storyboard_youtube_video_id(string $url): ?string {
+  $parts = parse_url(trim($url));
+  if (!is_array($parts) || empty($parts['host'])) {
+    return NULL;
+  }
+  $host = strtolower((string) $parts['host']);
+  $is_youtube = $host === 'youtu.be'
+    || $host === 'youtube.com'
+    || str_ends_with($host, '.youtube.com')
+    || $host === 'youtube-nocookie.com'
+    || str_ends_with($host, '.youtube-nocookie.com');
+  if (!$is_youtube) {
+    return NULL;
+  }
+
+  $video_id = NULL;
+  if ($host === 'youtu.be') {
+    $video_id = trim((string) ($parts['path'] ?? ''), '/');
+  }
+  else {
+    parse_str((string) ($parts['query'] ?? ''), $query);
+    $video_id = $query['v'] ?? NULL;
+    if (!$video_id && preg_match('~^/(?:embed|shorts|live)/([^/?]+)~', (string) ($parts['path'] ?? ''), $matches)) {
+      $video_id = $matches[1];
+    }
+  }
+
+  return is_string($video_id) && preg_match('/^[A-Za-z0-9_-]{6,32}$/', $video_id)
+    ? $video_id
+    : NULL;
+}
 
 /**
  * Implements hook_cron() to expire completed and abandoned exports.
