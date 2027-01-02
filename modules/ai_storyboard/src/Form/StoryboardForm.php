@@ -296,7 +296,18 @@ final class StoryboardForm extends FormBase {
         '#default_value' => $audio_media,
         '#description' => $this->t('Select an Audio item from the Media Library to associate it with this storyboard project.'),
         '#weight' => 0,
+        '#ajax' => [
+          'callback' => '::audioMediaPreviewAjax',
+          'event' => 'change',
+          'wrapper' => 'ai-storyboard-audio-media-preview',
+        ],
+        '#limit_validation_errors' => [],
       ];
+      $audio_media_value = $form_state->getValue(['audio', 'audio_media']);
+      $preview_media = $audio_media_value === NULL
+        ? $audio_media
+        : $this->loadAudioMediaFromAutocompleteValue($audio_media_value);
+      $form['audio']['audio_media_preview'] = $this->buildAudioMediaPreview($preview_media);
     }
     else {
       $form['audio']['audio_media_update'] = [
@@ -788,6 +799,70 @@ final class StoryboardForm extends FormBase {
     if (in_array($status['status'] ?? '', ['queued', 'processing'], TRUE)) {
       $form_state->setErrorByName('script', $this->t('Wait for the active script breakdown to finish before saving changes.'));
     }
+  }
+
+  /** AJAX callback that refreshes the selected Audio media player. */
+  public function audioMediaPreviewAjax(array &$form, FormStateInterface $form_state): array {
+    return $form['audio']['audio_media_preview'];
+  }
+
+  /** Loads a selected Audio media entity from an autocomplete value. */
+  private function loadAudioMediaFromAutocompleteValue(mixed $value): ?object {
+    if (is_object($value) && method_exists($value, 'bundle') && $value->bundle() === 'audio') {
+      return $value;
+    }
+    if (is_array($value)) {
+      $value = $value['target_id'] ?? $value['entity'] ?? NULL;
+      if (is_object($value) && method_exists($value, 'bundle') && $value->bundle() === 'audio') {
+        return $value;
+      }
+    }
+    if (is_string($value) && preg_match('/\((\d+)\)\s*$/', $value, $matches)) {
+      $value = $matches[1];
+    }
+    if (!is_scalar($value) || !ctype_digit((string) $value)) {
+      return NULL;
+    }
+    $media = $this->entityTypeManager->getStorage('media')->load((int) $value);
+    return $media && $media->bundle() === 'audio' ? $media : NULL;
+  }
+
+  /** Builds an audio player for the selected Audio media entity. */
+  private function buildAudioMediaPreview(?object $media): array {
+    $preview = [
+      '#type' => 'container',
+      '#attributes' => [
+        'id' => 'ai-storyboard-audio-media-preview',
+        'class' => ['ai-storyboard-audio-media-preview'],
+      ],
+      '#weight' => 0.5,
+    ];
+    if (!$media) {
+      $preview['empty'] = [
+        '#type' => 'item',
+        '#markup' => $this->t('Select an Audio media item to preview it here.'),
+        '#attributes' => ['class' => ['description']],
+      ];
+      return $preview;
+    }
+    $source_field = (string) ($media->getSource()->getConfiguration()['source_field'] ?? '');
+    $file = $source_field !== '' && $media->hasField($source_field)
+      ? $media->get($source_field)->entity
+      : NULL;
+    if (!$file instanceof FileInterface || !$media->access('view') || !$file->access('view')) {
+      $preview['unavailable'] = [
+        '#type' => 'item',
+        '#markup' => $this->t('The selected Audio media item has no playable file.'),
+      ];
+      return $preview;
+    }
+    $audio_url = $this->fileUrlGenerator->generateString($file->getFileUri());
+    $preview['player'] = [
+      '#type' => 'item',
+      '#title' => $this->t('Selected Audio media'),
+      '#markup' => Markup::create('<audio controls preload="metadata" src="' . Html::escape($audio_url) . '"></audio>'),
+    ];
+    return $preview;
   }
 
   /** AJAX callback that refreshes the embedded YouTube reference player. */
