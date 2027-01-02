@@ -120,3 +120,27 @@ function ai_narration_update_10012(): string {
   \Drupal::entityDefinitionUpdateManager()->installFieldStorageDefinition('render_speed', 'ai_narration_project', 'ai_narration_project', $field);
   return 'Added project-level final narration audio speed.';
 }
+
+/**
+ * Records the selected Storyboard translation on Narration chapters.
+ */
+function ai_narration_update_10013(): string {
+  $definition_update_manager = \Drupal::entityDefinitionUpdateManager();
+  if (\Drupal::moduleHandler()->moduleExists('ai_storyboard')) {
+    foreach ([
+      'ai_narration_project' => \Drupal\ai_narration\Entity\NarrationProject::class,
+      'ai_narration_chapter' => \Drupal\ai_narration\Entity\NarrationChapter::class,
+    ] as $entity_type_id => $class) {
+      if (!$definition_update_manager->getFieldStorageDefinition('storyboard_id', $entity_type_id)) {
+        $field = $class::baseFieldDefinitions(\Drupal::entityTypeManager()->getDefinition($entity_type_id))['storyboard_id'];
+        $definition_update_manager->installFieldStorageDefinition('storyboard_id', $entity_type_id, 'ai_narration', $field);
+      }
+    }
+  }
+  $type = \Drupal::entityTypeManager()->getDefinition('ai_narration_chapter');
+  $field = \Drupal\ai_narration\Entity\NarrationChapter::baseFieldDefinitions($type)['storyboard_langcode'];
+  if (!$definition_update_manager->getFieldStorageDefinition('storyboard_langcode', 'ai_narration_chapter')) {
+    $definition_update_manager->installFieldStorageDefinition('storyboard_langcode', 'ai_narration_chapter', 'ai_narration_chapter', $field);
+  }
+  return 'Added Storyboard translation language tracking to Narration chapters.';
+}

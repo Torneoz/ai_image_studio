@@ -30,6 +30,17 @@ ai_narration.voices:
   requirements:
     _permission: 'administer ai narration'
 
+ai_narration.from_storyboard:
+  path: '/admin/content/ai-narration/from-storyboard/{storyboard_id}'
+  defaults:
+    _form: '\Drupal\ai_narration\Form\NarrationFromStoryboardForm'
+    _title: 'Generate AI Narration voice-over'
+  requirements:
+    _permission: 'administer ai narration'
+    storyboard_id: '\d+'
+  options:
+    _admin_route: TRUE
+
 entity.ai_narration_project.collection:
   path: '/admin/content/ai-narration/projects'
   defaults:

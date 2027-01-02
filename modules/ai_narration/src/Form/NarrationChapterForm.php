@@ -946,6 +946,18 @@ final class NarrationChapterForm extends ContentEntityForm {
       if (!$storyboard || !$storyboard->access('update')) {
         throw new \RuntimeException('The linked storyboard is unavailable or cannot be edited.');
       }
+      $storyboardLangcode = $this->entity->hasField('storyboard_langcode')
+        ? (string) ($this->entity->get('storyboard_langcode')->value ?? '')
+        : '';
+      if ($storyboardLangcode !== '' && !$storyboard->hasTranslation($storyboardLangcode)) {
+        throw new \RuntimeException('The linked Storyboard translation is no longer available.');
+      }
+      if ($storyboardLangcode !== '') {
+        $storyboard = $storyboard->getTranslation($storyboardLangcode);
+      }
+      if (!$storyboard->access('update')) {
+        throw new \RuntimeException('The linked Storyboard translation cannot be edited.');
+      }
       $result = $state->get('generation_result') ?? [];
       $metadata = json_decode((string) $this->entity->get('generation_metadata')->value, TRUE) ?: [];
       $fid = $previous ? ($metadata['entire_file_id'] ?? $this->entity->get('last_generated_audio')->target_id) : ($result['fid'] ?? NULL);

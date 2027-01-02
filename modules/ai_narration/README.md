@@ -24,6 +24,12 @@ splits between complete sentences and never divides a word. If one sentence is
 longer than the effective provider limit, generation stops with an explanation
 so the script can be revised without silently changing its wording.
 
+When AI Storyboard is installed, users with **Administer AI Narration** can
+start a Narration chapter from a translated Storyboard. The chapter is
+pre-filled with that translation’s title and script, and retains the target
+Storyboard language so **Save to Storyboard** updates the matching translation.
+Review the project voice settings and start generation from the chapter form.
+
 ## Setup
 
 1. Enable `ai_narration` and a Drupal AI provider supporting `text_to_speech`.

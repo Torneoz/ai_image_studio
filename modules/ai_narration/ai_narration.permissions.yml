@@ -1,3 +1,13 @@
+administer ai narration:
+  title: 'Administer AI Narration'
+  description: 'Manage AI Narration projects, chapters, editions, voices, and settings.'
+  restrict access: true
+
+generate ai narration:
+  title: 'Generate AI Narration'
+  description: 'Use the AI Narration generator.'
+  restrict access: true
+
 access ai narration mcp tools:
   title: 'Use AI Narration MCP tools'
   description: 'Allows an MCP client to create, inspect, and generate AI Narration projects and chapters.'

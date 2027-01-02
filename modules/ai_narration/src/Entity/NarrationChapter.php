@@ -49,6 +49,10 @@ final class NarrationChapter extends ContentEntityBase {
     if (\Drupal::moduleHandler()->moduleExists('ai_storyboard')) {
       $fields['storyboard_id'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Storyboard override'))->setDescription(new TranslatableMarkup('Leave empty to use the project storyboard.'))->setSetting('target_type', 'ai_storyboard')->setDisplayOptions('form', ['type' => 'entity_reference_autocomplete', 'weight' => 7])->setDisplayConfigurable('view', TRUE);
     }
+    $fields['storyboard_langcode'] = BaseFieldDefinition::create('string')
+      ->setLabel(new TranslatableMarkup('Storyboard translation language'))
+      ->setDescription(new TranslatableMarkup('Language of the Storyboard translation used to create and update this narration.'))
+      ->setSetting('max_length', 12);
     $fields['project_id'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Project'))->setRequired(TRUE)->setSetting('target_type', 'ai_narration_project')->setDisplayOptions('form', ['type' => 'entity_reference_autocomplete', 'weight' => -10])->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_label', 'weight' => 1])->setDisplayConfigurable('view', TRUE);
     $fields['edition_id'] = BaseFieldDefinition::create('entity_reference')->setLabel(new TranslatableMarkup('Edition'))->setDescription(new TranslatableMarkup('Optional. Leave empty for a Chapter that belongs directly to the Project.'))->setSetting('target_type', 'ai_narration_edition')->setDisplayOptions('form', ['type' => 'entity_reference_autocomplete', 'weight' => -9])->setDisplayOptions('view', ['label' => 'above', 'type' => 'entity_reference_label', 'weight' => 2])->setDisplayConfigurable('view', TRUE);
     $fields['title'] = BaseFieldDefinition::create('string')->setLabel(new TranslatableMarkup('Title'))->setRequired(TRUE)->setSetting('max_length', 255)->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => -9])->setDisplayOptions('view', ['label' => 'hidden', 'type' => 'string', 'weight' => -10])->setDisplayConfigurable('view', TRUE);
