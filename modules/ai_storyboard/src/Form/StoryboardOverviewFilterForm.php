@@ -16,7 +16,7 @@ final class StoryboardOverviewFilterForm extends FormBase {
 
   public function __construct(
     private readonly LanguageManagerInterface $languageManager,
-    private readonly RequestStack $requestStack,
+    private readonly RequestStack $overviewRequestStack,
   ) {}
 
   /** {@inheritdoc} */
@@ -31,7 +31,7 @@ final class StoryboardOverviewFilterForm extends FormBase {
 
   /** {@inheritdoc} */
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    $request = $this->requestStack->getCurrentRequest();
+    $request = $this->overviewRequestStack->getCurrentRequest();
     $languages = ['' => $this->t('- All languages -')];
     foreach ($this->languageManager->getLanguages() as $langcode => $language) {
       $languages[$langcode] = $language->getName();
